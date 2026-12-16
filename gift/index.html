@@ -11,12 +11,15 @@
   p { color:#8a7f79; font-size: 17px; margin: 6px 0; }
   .soon { display:inline-block; margin-top:24px; padding:8px 20px; border-radius:999px; background:#f3eee8; color:#b08968; font-size:16px; }
 </style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="/wedding-liff/gate.js" data-page="gift"></script>
 </head>
 <body>
-<main>
+<main id="content" style="visibility:hidden">
   <h1>ใส่ซอง</h1>
   <p>โอนซองและแนบสลิป</p>
   <div class="soon">เร็วๆ นี้</div>
 </main>
+<script>document.addEventListener("gate-ok",function(){document.getElementById("content").style.visibility="visible";});if(window.GATE_ME)document.getElementById("content").style.visibility="visible";</script>
 </body>
 </html>

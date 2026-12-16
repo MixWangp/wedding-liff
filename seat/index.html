@@ -109,6 +109,9 @@ function errText(code) {
 /* ---------- บันทึกกิจกรรม (ส่งเป็นชุดไปเก็บในไฟล์ wedding_activity) ---------- */
 
 const PAGE = 'seat';
+const NEXT_OK = { info: 1, photo: 1, wish: 1, gift: 1, map: 1 };
+const NEXT = (function () { try { const n = new URLSearchParams(location.search).get('next'); return n && NEXT_OK[n] ? n : ''; } catch (e) { return ''; } })();
+const goNext = () => location.replace('/wedding-liff/' + NEXT + '/');
 const QUEUE = [];
 let flushTimer = null;
 function track(event, detail) {
@@ -282,6 +285,7 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly) {
 function renderRegister() {
   title.textContent = 'ลงทะเบียน';
   show(
+    NEXT ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 10px' }, 'ลงทะเบียนก่อน แล้วระบบจะพาไปหน้าที่คุณเลือกให้อัตโนมัติ') : '',
     h('p', { class: 'sub' }, 'พิมพ์ชื่อเล่นของคุณ (ภาษาไทย) ระบบจะแสดงโต๊ะให้ แล้วกด "ใช่ ฉันเอง" เพื่อยืนยันกลุ่มหรือครอบครัวของคุณ'),
     buildSearch('พิมพ์ชื่อเล่นของคุณ เป็นภาษาไทย', 'พิมพ์ชื่อเล่นของคุณเพื่อค้นหา', {
       label: 'ใช่ ฉันเอง',
@@ -357,7 +361,8 @@ async function register(g, typed) {
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     g.k = r.me.nickname;
     saveCache(LIST, r.me);
-    renderHome(r.me, r.menu === 'ok' ? 'ลงทะเบียนเรียบร้อย เมนูด้านล่างเปลี่ยนเป็นเมนูงานแล้ว' : 'ลงทะเบียนเรียบร้อย');
+    if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
+    renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
   }
@@ -385,6 +390,7 @@ function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ l
   let shown = false;
   if (c && Array.isArray(c.list) && c.list.length) {
     LIST = c.list;
+    if (c.me && NEXT) { goNext(); return; }
     if (c.me) renderHome(c.me); else renderRegister();
     shown = true;
   }
@@ -398,6 +404,7 @@ function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ l
     const changed = !shown || JSON.stringify(c && c.me) !== JSON.stringify(r.me);
     LIST = r.list;
     saveCache(r.list, r.me);
+    if (r.me && NEXT) { goNext(); return; }
     track('open', r.me ? 'ยืนยันตัวตนแล้ว' : 'ยังไม่ยืนยัน');
     // วาดใหม่เฉพาะกรณีข้อมูลของฉันเปลี่ยน (กันหน้ากระตุกตอนผู้ใช้กำลังพิมพ์ค้นหา)
     if (changed) { if (r.me) renderHome(r.me); else renderRegister(); }
