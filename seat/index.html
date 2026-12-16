@@ -178,7 +178,11 @@ function approx(text, pat) {
 
 // คืน { score } ถ้าเจอ: 0 = ตรงทั้งชื่อ, 1 = ตรงเมื่อตัดคำนำหน้า, 2+ = ใกล้เคียง (ยิ่งมากยิ่งห่าง)
 function matchGuest(g, qf, qc) {
-  if (!g._f) { g._f = norm(g.n + g.k); g._c = [core(norm(g.n)), g.k ? core(norm(g.k)) : '']; }
+  if (!g._f) {
+    const al = String(g.a || '').split(/[,，/;\n]+/).map((x) => norm(x)).filter(Boolean); // คำสะกดอื่นที่เจ้าของงานใส่ไว้ในคอลัมน์ aliases
+    g._f = norm(g.n + g.k) + ' ' + al.join(' ');
+    g._c = [core(norm(g.n)), g.k ? core(norm(g.k)) : ''].concat(al.map(core));
+  }
   if (g._f.indexOf(qf) >= 0) return 0;
   for (const c of g._c) {
     if (!c) continue;
