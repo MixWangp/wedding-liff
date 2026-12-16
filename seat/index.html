@@ -211,6 +211,11 @@ function tableBox(t) {
     : h('div', { class: 'tbox none' }, h('b', {}, 'ยังไม่จัดโต๊ะ'));
 }
 function displayName(g) { return g.n; }
+// ชื่อที่แสดงในผลค้นหา: ชื่อผู้ค้นหา + คนในบัตรเชิญเดียวกัน (มี 1 คนอื่น = "A และ B", มากกว่านั้น = "A และครอบครัว")
+function withCompany(g, mates) {
+  if (!mates.length) return g.n;
+  return mates.length === 1 ? g.n + ' และ ' + mates[0] : g.n + ' และครอบครัว';
+}
 
 // ช่องค้นหา: เลือกฝั่ง (ไม่เลือก = ทั้งสองฝั่ง) + พิมพ์แล้วขึ้นผลทันที ค้นในเครื่อง
 // action = { label, onClick(g) } ถ้าต้องการปุ่มใต้ผลลัพธ์แต่ละใบ
@@ -264,8 +269,7 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
           h('div', { class: 'info' },
             sideTag(g.s),
             isNear ? h('span', { class: 'near' }, 'ชื่อใกล้เคียง') : '',
-            h('div', { class: 'name' }, displayName(g)),
-            mates.length ? h('p', { class: 'members' }, 'มากับ ' + mates.join(', ')) : ''
+            h('div', { class: 'name' }, withCompany(g, mates))
           ),
           tableBox(g.t)
         ),
@@ -328,7 +332,7 @@ function renderHome(me, note) {
         ? h('div', { class: 'table-no' }, me.table_no)
         : h('div', { class: 'table-no', style: 'font-size:24px;color:var(--muted)' }, me.added ? 'ติดต่อโต๊ะดูแล' : 'ยังไม่จัดโต๊ะ'),
       me.added ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 6px' }, 'บันทึกชื่อของคุณแล้ว กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ') : '',
-      mates.length ? h('div', { style: 'margin-top:12px' }, h('p', { class: 'step' }, 'คนในการ์ดเดียวกัน'), mates) : '',
+      mates.length ? h('div', { style: 'margin-top:12px' }, h('p', { class: 'step' }, 'คนในบัตรเชิญเดียวกัน'), mates) : '',
       h('button', { class: 'link', onclick: unregister }, 'ไม่ใช่ฉัน? เลือกชื่อใหม่')
     ),
     h('div', { class: 'section' }, 'ค้นหาโต๊ะญาติหรือเพื่อน'),
@@ -339,7 +343,7 @@ function renderHome(me, note) {
 async function register(g, typed) {
   if (!thaiOk(typed)) { alert('กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทยเท่านั้น'); return; }
   const mates = g.c ? LIST.filter((x) => x.c === g.c && x.id !== g.id).map((x) => x.n) : [];
-  const text = 'ยืนยันว่าคุณคือ "' + g.n + '"' + (mates.length ? '\n(การ์ด/ครอบครัวเดียวกัน: ' + mates.join(', ') + ')' : '') +
+  const text = 'ยืนยันว่าคุณคือ "' + g.n + '"' + (mates.length ? '\n(บัตรเชิญเดียวกัน: ' + mates.join(', ') + ')' : '') +
     '\nและให้บันทึกชื่อเล่นว่า "' + typed + '" ใช่ไหม?';
   if (!confirm(text)) return;
   show(msg('กำลังบันทึก…'));
