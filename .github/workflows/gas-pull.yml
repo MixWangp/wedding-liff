@@ -1,0 +1,42 @@
+# ดึงโค้ดล่าสุดจาก Apps Script มาเก็บใน apps-script/ (กดรันเองในแท็บ Actions)
+# ใช้ครั้งแรกตอนตั้งค่า และทุกครั้งที่แก้โค้ดในหน้า Apps Script เองโดยตรง
+name: Pull Apps Script
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/.clasp.json'
+      - '.github/workflows/gas-pull.yml'
+
+concurrency: apps-script
+
+permissions:
+  contents: write
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: ติดตั้ง clasp
+        run: npm install -g @google/clasp@3
+      - name: ใส่สิทธิ์ Google (จาก Secret CLASPRC_JSON)
+        env:
+          CLASPRC: ${{ secrets.CLASPRC_JSON }}
+        run: printf '%s' "$CLASPRC" > ~/.clasprc.json
+      - name: ดึงโค้ดจาก Apps Script
+        working-directory: apps-script
+        run: clasp pull
+      - name: บันทึกเข้า repo (ถ้ามีอะไรเปลี่ยน)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps-script
+          if git diff --cached --quiet; then echo "ไม่มีอะไรเปลี่ยน"; exit 0; fi
+          git commit -m "Pull Apps Script จาก script.google.com"
+          git push
