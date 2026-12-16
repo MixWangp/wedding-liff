@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ค้นหาโต๊ะ</title>
+<style>
+  :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 8px 0 16px; text-align: center; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .table-no { font-size: 56px; font-weight: 700; color: var(--accent); text-align: center; line-height: 1.1; }
+  .label { text-align: center; color: var(--muted); font-size: 14px; }
+  .name { font-size: 18px; font-weight: 600; margin: 8px 0 4px; }
+  .members { color: var(--muted); font-size: 15px; margin: 0 0 10px; }
+  .note { font-size: 14px; color: var(--muted); margin-top: 6px; }
+  input[type=search] { width: 100%; padding: 12px 14px; font-size: 17px; border: 1px solid var(--line); border-radius: 10px; }
+  button { width: 100%; padding: 12px; font-size: 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; margin-top: 10px; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .msg { text-align: center; color: var(--muted); padding: 12px 0; }
+  .err { color: #b3402f; }
+</style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+<main>
+  <h1>ค้นหาโต๊ะของคุณ</h1>
+  <div id="app"><p class="msg">กำลังโหลด…</p></div>
+</main>
+
+<script>
+const LIFF_ID = '2013217105-DXIidXlj';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec'; // วาง URL ของ Apps Script Web App (ลงท้าย /exec)
+
+const app = document.getElementById('app');
+
+// สร้าง element แบบปลอดภัย (ใช้ textContent เสมอ ไม่ใช้ innerHTML กับข้อมูลจากชีต)
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  Object.entries(props || {}).forEach(([k, v]) => {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  });
+  kids.flat().forEach((c) => el.append(c));
+  return el;
+}
+function show(...nodes) { app.replaceChildren(...nodes); }
+function msg(text, isErr) { return h('p', { class: 'msg' + (isErr ? ' err' : '') }, text); }
+
+async function api(action, data) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // text/plain เพื่อไม่ให้เกิด CORS preflight
+    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
+  });
+  const j = await res.json();
+  if (!j.ok && j.error === 'auth') {
+    liff.logout();
+    liff.login({ redirectUri: location.href });
+    throw new Error('auth');
+  }
+  return j;
+}
+
+function errText(code) {
+  return ({
+    short_query: 'พิมพ์อย่างน้อย 2 ตัวอักษร',
+    rate_limit: 'ค้นหาบ่อยเกินไป รอสักครู่แล้วลองใหม่',
+    too_many: 'บัญชีนี้ผูกกลุ่มครบจำนวนแล้ว กรุณาแจ้งทีมงานที่โต๊ะลงทะเบียน',
+    party_not_found: 'ไม่พบกลุ่มนี้ ลองค้นหาใหม่',
+  })[code] || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+}
+
+/* ---------- views ---------- */
+
+function renderParties(parties) {
+  const cards = parties.map((p) =>
+    h('div', { class: 'card' },
+      h('div', { class: 'label' }, 'โต๊ะของคุณ'),
+      h('div', { class: 'table-no' }, p.table_no),
+      h('div', { class: 'name' }, p.party_name),
+      h('p', { class: 'members' }, p.members.join(', ')),
+      p.note ? h('div', { class: 'note' }, p.note) : '',
+      h('button', { class: 'ghost', onclick: () => unbind(p) }, 'ไม่ใช่กลุ่มของฉัน')
+    )
+  );
+  show(...cards, h('button', { class: 'ghost', onclick: renderSearch }, 'ค้นหาชื่อเพิ่ม'));
+}
+
+function renderSearch() {
+  const input = h('input', { type: 'search', placeholder: 'พิมพ์ชื่อหรือชื่อเล่น', autocomplete: 'off' });
+  const out = h('div');
+  const go = async () => {
+    out.replaceChildren(msg('กำลังค้นหา…'));
+    try {
+      const r = await api('search', { q: input.value });
+      if (!r.ok) return out.replaceChildren(msg(errText(r.error), true));
+      if (!r.results.length) {
+        return out.replaceChildren(msg('ไม่พบชื่อนี้ ลองพิมพ์ชื่อเล่นหรือนามสกุล หรือสอบถามที่โต๊ะลงทะเบียน'));
+      }
+      out.replaceChildren(...r.results.map((p) =>
+        h('div', { class: 'card' },
+          h('div', { class: 'name' }, p.party_name),
+          h('p', { class: 'members' }, p.members.join(', ')),
+          h('button', { onclick: () => bind(p) }, 'ใช่ นี่คือกลุ่มของฉัน')
+        )
+      ));
+    } catch (e) { if (e.message !== 'auth') out.replaceChildren(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  show(
+    h('div', { class: 'card' }, input, h('button', { onclick: go }, 'ค้นหา')),
+    out
+  );
+}
+
+async function bind(p) {
+  if (!confirm('ยืนยันว่า "' + p.party_name + '" คือกลุ่มของคุณ?')) return;
+  show(msg('กำลังบันทึก…'));
+  const r = await api('bind', { party_id: p.party_id });
+  if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderSearch, 1500); }
+  renderParties(r.parties);
+}
+
+async function unbind(p) {
+  if (!confirm('ยกเลิกการผูกกับ "' + p.party_name + '"?')) return;
+  show(msg('กำลังบันทึก…'));
+  const r = await api('unbind', { party_id: p.party_id });
+  if (r.ok && r.parties.length) renderParties(r.parties); else renderSearch();
+}
+
+/* ---------- start ---------- */
+
+(async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const me = await api('me');
+    if (!me.ok) return show(msg(errText(me.error), true));
+    if (me.parties.length) renderParties(me.parties); else renderSearch();
+  } catch (e) {
+    if (e.message !== 'auth') show(msg('เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง', true));
+  }
+})();
+</script>
+</body>
+</html>
