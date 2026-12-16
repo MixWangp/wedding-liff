@@ -5,21 +5,188 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>อัลบั้มรูป</title>
 <style>
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:#3b3330; background:#faf6f1; }
-  main { max-width: 480px; margin: 0 auto; padding: 80px 24px; text-align: center; }
-  h1 { font-size: 24px; margin: 0 0 8px; }
-  p { color:#8a7f79; font-size: 17px; margin: 6px 0; }
-  .soon { display:inline-block; margin-top:24px; padding:8px 20px; border-radius:999px; background:#f3eee8; color:#b08968; font-size:16px; }
+  :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --up:#d6578a; --up-bg:#fde8f0; --ph:#5b6fb0; --ph-bg:#e8ecf8; --err:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
+  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 18px; line-height:1.5; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .big { display:block; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px 18px; margin-bottom:14px; }
+  .big .ic { font-size:38px; line-height:1; }
+  .big .t { font-size:19px; font-weight:800; margin:8px 0 4px; }
+  .big .d { font-size:15px; color:var(--muted); line-height:1.5; }
+  .big.up { border-left:6px solid var(--up); } .big.up .t { color:var(--up); }
+  .big.ph { border-left:6px solid var(--ph); } .big.ph .t { color:var(--ph); }
+  .view { display:none; }
+  .back { background:transparent; color:var(--muted); font-size:16px; padding:6px 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 16px; margin-bottom:14px; }
+  .pick { width:100%; padding:14px 0; border-radius:12px; background:var(--up-bg); color:var(--up); font-weight:800; font-size:17px; border:2px dashed var(--up); }
+  .grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-top:12px; }
+  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
+  .send { margin-top:14px; width:100%; padding:14px 0; border-radius:14px; background:var(--up); color:#fff; font-weight:800; font-size:18px; }
+  .send:disabled { opacity:.55; }
+  .bar { height:10px; background:#f0e8df; border-radius:999px; overflow:hidden; margin-top:12px; display:none; }
+  .bar i { display:block; height:100%; width:0; background:var(--up); transition:width .2s; }
+  .st { margin-top:10px; font-size:15px; line-height:1.6; min-height:22px; }
+  .st.err { color:var(--err); } .st.ok { color:#1d6b32; font-weight:700; }
+  .open { width:100%; padding:14px 0; border-radius:14px; background:var(--ph); color:#fff; font-weight:800; font-size:18px; }
+  .open:disabled { opacity:.55; }
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="photo"></script>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
-  <h1>อัลบั้มรูป</h1>
-  <p>ดูและแชร์รูปภาพจากงาน</p>
-  <div class="soon">เร็วๆ นี้</div>
+
+  <div class="view" id="v-home" style="display:block">
+    <h1>อัลบั้มรูป</h1>
+    <p class="sub">เลือกสิ่งที่ต้องการ</p>
+    <button class="big up" id="go-up"><div class="ic">📤</div><div class="t">อัปโหลดรูปของคุณ</div><div class="d">ส่งรูปที่คุณถ่ายในงานให้เจ้าสาวเจ้าบ่าว</div></button>
+    <button class="big ph" id="go-ph"><div class="ic">📸</div><div class="t">รูปจากช่างภาพ</div><div class="d">ดูและบันทึกรูปทั้งหมดที่ช่างภาพถ่ายในงาน</div></button>
+  </div>
+
+  <div class="view" id="v-up">
+    <h1>อัปโหลดรูปของคุณ</h1>
+    <p class="sub">เลือกได้ครั้งละไม่เกิน 20 รูป</p>
+    <div class="card">
+      <button class="pick" id="pick">📷 เลือกรูปจากเครื่อง</button>
+      <input type="file" id="file" accept="image/*" multiple style="display:none">
+      <div class="grid" id="grid"></div>
+      <div class="bar" id="bar"><i id="barfill"></i></div>
+      <div class="st" id="st"></div>
+      <button class="send" id="send" style="display:none">อัปโหลด</button>
+      <p class="hint">รูปจะถูกเก็บไว้ให้เจ้าสาวเจ้าบ่าว ไม่แสดงให้แขกท่านอื่นเห็น</p>
+    </div>
+  </div>
+
+  <div class="view" id="v-ph">
+    <h1>รูปจากช่างภาพ</h1>
+    <p class="sub">เปิดดูรูปทั้งหมดได้เลย กดค้างที่รูปเพื่อบันทึกลงเครื่อง</p>
+    <div class="card">
+      <button class="open" id="open">เปิดอัลบั้มรูปช่างภาพ</button>
+      <div class="st" id="phst"></div>
+      <p class="hint">อัลบั้มจะเปิดในแอปหรือเบราว์เซอร์ของเครื่องคุณ (ไม่ใช่ในหน้านี้) รูปจะทยอยเพิ่มหลังจบงาน</p>
+    </div>
+  </div>
 </main>
-<script>document.addEventListener("gate-ok",function(){document.getElementById("content").style.visibility="visible";});if(window.GATE_ME)document.getElementById("content").style.visibility="visible";</script>
+
+<script>
+document.addEventListener("gate-ok", function(){ document.getElementById("content").style.visibility = "visible"; });
+if (window.GATE_ME) document.getElementById("content").style.visibility = "visible";
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec';
+const MAX_FILES = 20;
+const $ = (id) => document.getElementById(id);
+
+function showView(id) {
+  ['v-home', 'v-up', 'v-ph'].forEach((v) => { $(v).style.display = v === id ? 'block' : 'none'; });
+  window.scrollTo(0, 0);
+}
+$('go-up').addEventListener('click', () => showView('v-up'));
+$('go-ph').addEventListener('click', () => showView('v-ph'));
+window.NAV_BACK = function () { if ($('v-home').style.display === 'block') return false; showView('v-home'); return true; };
+
+async function api(action, data) {
+  await Promise.race([window.liffReady, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
+  });
+  const j = await res.json();
+  if (!j.ok && j.error === 'auth') { liff.logout(); liff.login({ redirectUri: location.href }); throw new Error('auth'); }
+  return j;
+}
+
+/* ---------- รูปช่างภาพ ---------- */
+$('open').addEventListener('click', async () => {
+  const b = $('open'), st = $('phst');
+  b.disabled = true; st.className = 'st'; st.textContent = 'กำลังเปิด…';
+  try {
+    const r = await api('photographer_link');
+    if (!r.ok) {
+      if (r.error === 'not_registered') { location.replace('/wedding-liff/seat/?next=photo'); return; }
+      st.className = 'st err'; st.textContent = 'เปิดไม่สำเร็จ ลองใหม่อีกครั้ง'; return;
+    }
+    st.textContent = '';
+    try { liff.openWindow({ url: r.url, external: true }); } catch (e) { window.open(r.url, '_blank'); }
+  } catch (e) {
+    if (e.message !== 'auth') { st.className = 'st err'; st.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; }
+  } finally { b.disabled = false; }
+});
+
+/* ---------- อัปโหลดรูป ---------- */
+let FILES = [];
+function toJpeg(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      let q = 0.85, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 6.5e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      resolve(out.split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
+    img.src = url;
+  });
+}
+$('pick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+  const all = Array.from($('file').files || []);
+  FILES = all.slice(0, MAX_FILES);
+  const grid = $('grid'); grid.replaceChildren();
+  FILES.forEach((f) => {
+    const im = document.createElement('img'); im.alt = '';
+    const u = URL.createObjectURL(f); im.src = u; im.onload = () => URL.revokeObjectURL(u);
+    grid.appendChild(im);
+  });
+  const st = $('st'); st.className = 'st';
+  st.textContent = all.length > MAX_FILES ? 'เลือกมา ' + all.length + ' รูป ระบบรับ ' + MAX_FILES + ' รูปแรก ส่วนที่เหลืออัปโหลดรอบถัดไปได้' : '';
+  const send = $('send');
+  send.style.display = FILES.length ? 'block' : 'none';
+  send.textContent = 'อัปโหลด ' + FILES.length + ' รูป';
+});
+
+$('send').addEventListener('click', async () => {
+  if (!FILES.length) return;
+  const send = $('send'), st = $('st'), bar = $('bar'), fill = $('barfill');
+  send.disabled = true; $('pick').disabled = true; bar.style.display = 'block'; fill.style.width = '0';
+  let ok = 0, fail = 0, notReg = false;
+  for (let i = 0; i < FILES.length; i++) {
+    st.className = 'st'; st.textContent = 'กำลังอัปโหลด ' + (i + 1) + ' / ' + FILES.length + ' (อย่าปิดหน้านี้)';
+    let done = false;
+    for (let attempt = 0; attempt < 2 && !done; attempt++) {
+      try {
+        const b64 = await toJpeg(FILES[i]);
+        const r = await api('photo_add', { photo: b64 });
+        if (r.ok) { ok++; done = true; }
+        else if (r.error === 'not_registered') { notReg = true; done = true; fail++; }
+        else if (r.error === 'rate_limit' || r.error === 'bad_photo') { fail++; done = true; }
+      } catch (e) {
+        if (e.message === 'auth') return;
+        if (e.message === 'img') { fail++; done = true; }
+      }
+    }
+    if (!done) fail++;
+    fill.style.width = Math.round(((i + 1) / FILES.length) * 100) + '%';
+    if (notReg) break;
+  }
+  if (notReg) { location.replace('/wedding-liff/seat/?next=photo'); return; }
+  st.className = fail ? 'st err' : 'st ok';
+  st.textContent = fail
+    ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ไม่สำเร็จ ' + fail + ' รูป (เลือกรูปที่ไม่สำเร็จอีกครั้งได้)'
+    : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ 💌';
+  FILES = []; $('file').value = ''; $('grid').replaceChildren();
+  send.style.display = 'none'; send.disabled = false; $('pick').disabled = false;
+});
+</script>
+<script src="/wedding-liff/nav.js"></script>
 </body>
 </html>

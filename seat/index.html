@@ -44,6 +44,9 @@
   button.link { background: transparent; color: var(--muted); text-decoration: underline; margin-top: 8px; font-size: 14px; }
   .near { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f1f1f1; color: var(--muted); margin: 0 0 4px 6px; }
   .msg { text-align: center; color: var(--muted); padding: 12px 0; }
+  .nf { text-align: center; }
+  .nf-t { font-weight: 700; margin: 4px 0 6px; }
+  .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
 </style>
 <link rel="preconnect" href="https://script.google.com">
@@ -204,7 +207,7 @@ function displayName(g) { return g.k ? g.n + ' (' + g.k + ')' : g.n; }
 
 // ช่องค้นหา: เลือกฝั่ง (ไม่เลือก = ทั้งสองฝั่ง) + พิมพ์แล้วขึ้นผลทันที ค้นในเครื่อง
 // action = { label, onClick(g) } ถ้าต้องการปุ่มใต้ผลลัพธ์แต่ละใบ
-function buildSearch(placeholder, emptyHint, action, thaiOnly) {
+function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
   let side = '';
   let lastCount = 0;
   let logTimer = null;
@@ -229,6 +232,7 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly) {
     const qc = core(q);
     const exact = [], near = [];
     LIST.forEach((g) => {
+      if (g.x) return; // แขกที่เพิ่มชื่อเอง ไม่แสดงในผลค้นหาของคนอื่น
       if (side && g.s !== side) return;
       const sc = matchGuest(g, q, qc);
       if (sc === 0 || sc === 1) exact.push([sc, g]);
@@ -238,7 +242,14 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly) {
     near.sort((a, b) => a[0] - b[0]);
     const hits = exact.map((x) => [x[1], false]).concat(near.slice(0, 8).map((x) => [x[1], true]));
     lastCount = hits.length;
-    if (!hits.length) return out.replaceChildren(msg('ไม่พบชื่อนี้ ลองพิมพ์ชื่อเล่นหรือนามสกุล หรือสอบถามที่โต๊ะลงทะเบียน'));
+    if (!hits.length) {
+      const typed = cleanNick(input.value);
+      return out.replaceChildren(h('div', { class: 'card nf' },
+        h('p', { class: 'nf-t' }, 'ไม่พบชื่อ "' + typed + '" ในรายชื่อ'),
+        h('p', { class: 'nf-s' }, 'ลองพิมพ์ชื่ออื่นหรือสะกดใหม่อีกครั้ง ถ้ายังไม่พบ กรุณาติดต่อโต๊ะดูแลที่หน้างาน ทีมงานจะช่วยหาโต๊ะให้'),
+        onNotFound && thaiOk(typed) ? h('button', { class: 'ghost', onclick: () => onNotFound(typed) }, 'บันทึกชื่อ "' + typed + '" ไว้ให้ทีมงาน') : ''
+      ));
+    }
     const nodes = hits.slice(0, RESULT_LIMIT).map(([g, isNear]) => {
       const mates = g.c ? LIST.filter((x) => x.c === g.c && x.id !== g.id).map((x) => x.n) : [];
       return h('div', { class: 'card' },
@@ -290,7 +301,7 @@ function renderRegister() {
     buildSearch('พิมพ์ชื่อเล่นของคุณ เป็นภาษาไทย', 'พิมพ์ชื่อเล่นของคุณเพื่อค้นหา', {
       label: 'ใช่ ฉันเอง',
       onClick: register,
-    }, true)
+    }, true, registerNew)
   );
 }
 
@@ -338,7 +349,8 @@ function renderHome(me, note) {
       h('div', { class: 'label' }, 'โต๊ะของฉัน'),
       hasTable(me.table_no)
         ? h('div', { class: 'table-no' }, me.table_no)
-        : h('div', { class: 'table-no', style: 'font-size:24px;color:var(--muted)' }, 'ยังไม่จัดโต๊ะ'),
+        : h('div', { class: 'table-no', style: 'font-size:24px;color:var(--muted)' }, me.added ? 'ติดต่อโต๊ะดูแล' : 'ยังไม่จัดโต๊ะ'),
+      me.added ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 6px' }, 'บันทึกชื่อของคุณแล้ว กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ') : '',
       h('p', { class: 'grey' }, 'ลงทะเบียนเป็น ' + me.name),
       nickBox,
       mates.length ? h('div', { style: 'margin-top:12px' }, h('p', { class: 'step' }, 'คนในการ์ดเดียวกัน'), mates) : '',
@@ -363,6 +375,22 @@ async function register(g, typed) {
     saveCache(LIST, r.me);
     if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
+  } catch (e) {
+    if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
+  }
+}
+
+async function registerNew(typed) {
+  if (!thaiOk(typed)) { alert('กรุณาพิมพ์ชื่อเป็นภาษาไทยเท่านั้น'); return; }
+  if (!confirm('บันทึกชื่อ "' + typed + '" เป็นแขกในรายชื่อใช่ไหม?\nทีมงานจะตรวจสอบให้ และให้คุณติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ')) return;
+  show(msg('กำลังบันทึก…'));
+  try {
+    const r = await api('register_new', { name: typed });
+    if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
+    LIST.push({ id: r.me.guest_id, n: r.me.name, k: r.me.nickname, s: '', t: '', c: r.me.card_no, x: 1 });
+    saveCache(LIST, r.me);
+    if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
+    renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
   }
@@ -413,5 +441,6 @@ function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ l
   }
 })();
 </script>
+<script src="/wedding-liff/nav.js"></script>
 </body>
 </html>

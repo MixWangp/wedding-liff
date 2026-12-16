@@ -19,8 +19,9 @@
   .lbl { color:var(--muted); font-size:14px; margin-top:10px; }
   .val { font-size:17px; font-weight:700; margin-top:2px; }
   .acct { font-size:28px; font-weight:800; letter-spacing:1px; color:var(--kb); margin-top:2px; }
-  .copy { margin-top:12px; width:100%; padding:12px 0; border-radius:12px; background:var(--kb-bg); color:var(--kb); font-weight:700; font-size:16px; }
-  .copy.done { background:var(--kb); color:#fff; }
+  .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:#138f2d; color:#fff; font-weight:800; font-size:17px; box-shadow:0 3px 0 #0b6a1e; }
+  .copy:active { transform:translateY(2px); box-shadow:0 1px 0 #0b6a1e; }
+  .copy.done { background:#1e4fa8; box-shadow:0 3px 0 #153a7d; }
   .qrbox { text-align:center; }
   .qr { width:100%; max-width:320px; border-radius:12px; border:1px solid var(--line); display:block; margin:10px auto 0; }
   .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
@@ -44,7 +45,7 @@
 <body>
 <main id="content" style="visibility:hidden">
   <h1>ใส่ซอง</h1>
-  <p class="sub">โอนด้วยเลขบัญชีหรือ QR แล้วแนบสลิปที่นี่<br>(ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องกรอกหน้านี้)</p>
+  <p class="sub">โอนเข้าบัญชีด้านล่าง แล้วแนบสลิปที่นี่<br>(ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องกรอกหน้านี้)</p>
 
   <div class="ok" id="okbox"></div>
 
@@ -56,13 +57,7 @@
     <div class="lbl">ธนาคาร</div><div class="val">ธนาคารกสิกรไทย</div>
     <div class="lbl">ชื่อบัญชี</div><div class="val">นาย ชนวิชญ์ หวังภุชเคนทร์</div>
     <div class="lbl">เลขที่บัญชี</div><div class="acct">662-2-13283-2</div>
-    <button class="copy" id="copy">คัดลอกเลขบัญชี</button>
-  </div>
-
-  <div class="card qrbox">
-    <h2>หรือสแกนจ่ายด้วย PromptPay</h2>
-    <img class="qr" src="qr.jpg" alt="QR โอนเงิน">
-    <p class="hint">สแกนจากมือถือเครื่องเดียวกันไม่ได้ ให้กดค้างที่รูปเพื่อบันทึกลงเครื่อง แล้วเปิดแอปธนาคาร เลือก "สแกนจากรูปภาพ" หรือใช้เลขบัญชีด้านบนแทน</p>
+    <button class="copy" id="copy">📋 คัดลอกเลขบัญชี</button>
   </div>
 
   <div class="card">
@@ -108,7 +103,7 @@ $('copy').addEventListener('click', async () => {
   const b = $('copy');
   b.textContent = ok ? 'คัดลอกแล้ว ✓' : 'คัดลอกไม่ได้ กดค้างที่เลขบัญชีเพื่อคัดลอก';
   b.classList.toggle('done', ok);
-  setTimeout(() => { b.textContent = 'คัดลอกเลขบัญชี'; b.classList.remove('done'); }, 2500);
+  setTimeout(() => { b.textContent = '📋 คัดลอกเลขบัญชี'; b.classList.remove('done'); }, 2500);
 });
 
 /* ---------- API ---------- */
@@ -217,5 +212,6 @@ async function loadHistory() {
 }
 loadHistory();
 </script>
+<script src="/wedding-liff/nav.js"></script>
 </body>
 </html>

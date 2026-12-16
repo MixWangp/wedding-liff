@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>เมนูและตารางงาน</title>
+<title>ตารางงานและเมนู</title>
 <style>
   :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --church:#5b6fb0; --church-bg:#e8ecf8; --hotel:#b0813f; --hotel-bg:#fbf0dc; }
   * { box-sizing: border-box; }
@@ -41,10 +41,11 @@
   .note p { margin:0; color:var(--muted); font-size:15px; line-height:1.6; }
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="/wedding-liff/gate.js" data-page="info"></script>
 </head>
 <body>
-<main>
-  <h1>กำหนดการ</h1>
+<main id="content" style="visibility:hidden">
+  <h1>ตารางงาน</h1>
   <p class="sub">เสาร์ที่ 10 กรกฎาคม 2570</p>
   <div class="tl">
     <div class="ev church">
@@ -76,7 +77,13 @@
 const LIFF_ID = '2013217105-DXIidXlj';
 const PLACES = [{"key": "church", "icon": "⛪", "label": "พิธีที่โบสถ์", "name": "อาสนวิหารอัสสัมชัญ บางรัก", "time": "13:00 - 14:00", "lat": "13.7230874", "lng": "100.5151042"}, {"key": "hotel", "icon": "🥂", "label": "งานเลี้ยง", "name": "โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ", "time": "17:00 - 22:00", "lat": "13.7247581", "lng": "100.5689468"}];
 let liffOk = false;
-const ready = (async () => { try { await liff.init({ liffId: LIFF_ID }); liffOk = true; } catch (e) {} })();
+// หน้าที่มี gate.js (info) ใช้ liff ที่ gate เตรียมไว้ ไม่เรียก init ซ้ำ
+const ready = (async () => {
+  try {
+    if (window.liffReady) { await window.liffReady; } else { await liff.init({ liffId: LIFF_ID }); }
+    liffOk = true;
+  } catch (e) {}
+})();
 
 // เปิดเส้นทางใน Google Maps (ออกนอกเบราว์เซอร์ของ LINE → เข้าแอปแผนที่ของเครื่อง หรือเบราว์เซอร์หลักของเครื่อง)
 function gmapsUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '&travelmode=driving'; }
@@ -85,7 +92,7 @@ async function go(key, kind) {
   const p = PLACES.filter((x) => x.key === key)[0];
   if (!p) return;
   const url = kind === 'apple' ? appleUrl(p) : gmapsUrl(p);
-  await ready;
+  await Promise.race([ready, new Promise((r) => setTimeout(r, 4000))]);
   try {
     if (liffOk && liff.openWindow) { liff.openWindow({ url: url, external: true }); return; }
   } catch (e) {}
@@ -116,5 +123,7 @@ document.querySelectorAll('.slot').forEach((sec) => {
 });
 document.getElementById('zx').addEventListener('click', () => { document.getElementById('zoom').style.display = 'none'; });
 </script>
+<script>document.addEventListener("gate-ok",function(){document.getElementById("content").style.visibility="visible";});if(window.GATE_ME)document.getElementById("content").style.visibility="visible";</script>
+<script src="/wedding-liff/nav.js"></script>
 </body>
 </html>
