@@ -40,6 +40,7 @@
   .note h2 { font-size:17px; margin:0 0 6px; }
   .note p { margin:0; color:var(--muted); font-size:15px; line-height:1.6; }
 </style>
+<script src="/wedding-liff/config.js" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="info"></script>
 </head>
@@ -74,7 +75,7 @@
 </main>
 <div class="zoom" id="zoom"><button class="x" id="zx">✕</button><img id="zimg" alt=""></div>
 <script>
-const LIFF_ID = '2013217105-DXIidXlj';
+const LIFF_ID = WL.liffId('info');
 const PLACES = [{"key": "church", "icon": "⛪", "label": "พิธีที่โบสถ์", "name": "อาสนวิหารอัสสัมชัญ บางรัก", "time": "13:00 - 14:00", "lat": "13.7230874", "lng": "100.5151042"}, {"key": "hotel", "icon": "🥂", "label": "งานเลี้ยง", "name": "โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ", "time": "17:00 - 22:00", "lat": "13.7247581", "lng": "100.5689468"}];
 let liffOk = false;
 // หน้าที่มี gate.js (info) ใช้ liff ที่ gate เตรียมไว้ ไม่เรียก init ซ้ำ

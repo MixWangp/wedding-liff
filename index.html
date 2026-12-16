@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wedding</title>
+<script src="/wedding-liff/config.js"></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -15,8 +16,17 @@
   var msg = document.getElementById('msg');
   if (!m) { msg.textContent = 'Wedding'; return; }
   var q = s.indexOf('?') > -1 ? s.slice(s.indexOf('?')) : '';
-  liff.init({ liffId: '2013217105-DXIidXlj' })
-    .then(function () { location.replace('/wedding-liff/' + m[1] + '/' + q); })
+  liff.init({ liffId: WL.LIFF_DEFAULT })
+    .then(function () {
+      // ตั้ง LIFF แยกหน้าไว้แล้ว → ส่งต่อไป LIFF ของหน้านั้น (ลิงก์เก่าที่ส่งไปแล้วยังใช้ได้)
+      if (WL.LIFF[m[1]]) {
+        var nx = '';
+        try { nx = new URLSearchParams(q).get('next') || ''; } catch (e) {}
+        WL.go(m[1], nx);
+        return;
+      }
+      location.replace('/wedding-liff/' + m[1] + '/' + q);
+    })
     .catch(function (e) { msg.textContent = 'เปิดไม่สำเร็จ: ' + (e && e.message ? e.message : e); });
 })();
 </script>

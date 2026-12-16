@@ -2,6 +2,8 @@
  * Wedding LINE OA - API (Apps Script Web App)
  * v6: init / register / register_new / unregister / log / gift_add / gift_list / photo_add / photographer_link / wish_add / wish_list
  * v9: + LINE webhook (เพิ่มเพื่อน → Flex การ์ดต้อนรับ, ข้อความ "โต๊ะของฉัน" → Flex บัตรที่นั่ง)
+ * v10 (QA ความเร็ว): ลดเวลาที่ถือ lock / อ่านชีตครั้งเดียวต่อคำขอ / log เข้าคิวแล้ว warm_ เขียนรวด
+ *      lock ไม่ว่างเกิน 20 วิ → ตอบ error 'busy' (ไม่ได้บันทึกอะไร หน้าเว็บลองใหม่เองได้) / รองรับ LIFF แยกหน้า (LIFF_PAGE)
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
  *
  * ข้อมูลหลักอยู่ในแท็บ guests (แถวละ 1 คน) คอลัมน์ที่ใช้:
@@ -26,7 +28,15 @@ const GIFT_MAX_BYTES = 3 * 1024 * 1024; // สลิปไม่เกิน 3 M
 const GIFT_MAX_AMOUNT = 10000000;
 const PHOTO_LIMIT_PER_USER = 30; // รูปที่แขก 1 บัญชีไลน์อัปโหลดได้ทั้งหมด
 const QR_STATUS = { found: 1, not_found: 1, not_slip: 1 }; // ผลอ่าน QR สลิปจากหน้า gift
-const TOKEN_CACHE_SEC = 600; // จำผลตรวจ ID token ไว้ไม่เกินเวลานี้ (ไม่เกินอายุ token)
+const TOKEN_CACHE_SEC = 21600; // จำผลตรวจ ID token ได้นานสุด 6 ชม. (เพดานของ CacheService) และไม่เกินเวลาหมดอายุจริงของ token
+const LOCK_WAIT_MS = 20000; // รอคิว lock ได้นานสุดเท่านี้ ถ้าไม่ได้ตอบ 'busy'
+const LOG_Q = 'lq_'; // คีย์คิว log ใน Script Properties (warm_ จะเขียนลง wedding_activity ทุก 5 นาที)
+const LOG_FLUSH_MAX = 400; // จำนวนชุด log สูงสุดต่อรอบของ warm_
+// คอลัมน์สูตรในแท็บ guests (โค้ดไม่อ่าน/ไม่เขียนคอลัมน์เหล่านี้ เพื่อไม่ต้องรอชีตคำนวณ)
+const GUEST_FORMULA_COLS = { line_name: 1, gift_card_total: 1, gift_self_total: 1 };
+// LIFF แยกหน้า: ใส่ LIFF ID ของแต่ละหน้าหลังสร้างใน LINE Developers (ว่าง = ใช้ LIFF ตัวหลัก + path แบบเดิม)
+// ต้องตรงกับ LIFF ใน config.js ของหน้าเว็บ แล้วสั่ง admin_tasks action = richmenu เพื่ออัปเดต Rich Menu
+const LIFF_PAGE = { seat: '', info: '', photo: '', wish: '', gift: '', map: '' };
 
 /* ---------- entry points ---------- */
 
@@ -158,7 +168,7 @@ function directory_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('dir');
   if (hit) return JSON.parse(hit);
-  const list = readTable_('guests').map(compact_);
+  const list = readGuests_().map(compact_);
   try {
     cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {}
@@ -191,90 +201,159 @@ function cleanNickname_(v) {
   return t;
 }
 
-// เขียนชื่อเล่นลงแท็บ guests (คอลัมน์ nickname) ของ guest_id นี้
-function stampNickname_(guestId, nickname) {
-  const sh = sheet_('guests');
-  const values = sh.getDataRange().getValues();
-  const head = values[0].map(String);
-  const iId = head.indexOf('guest_id');
-  const iNick = head.indexOf('nickname');
-  if (iId < 0 || iNick < 0) throw new Error('guests header missing');
-  for (let r = 1; r < values.length; r++) {
-    if (String(values[r][iId]) === guestId) {
-      sh.getRange(r + 1, iNick + 1).setValue(nickname);
-      CacheService.getScriptCache().remove('dir'); // ให้รายชื่อใหม่ขึ้นทันที
-      return true;
-    }
-  }
-  return false;
-}
-
-// ยืนยันตัวตน: บัญชีไลน์นี้ = แขกคนนี้ (1 บัญชีไลน์ ต่อ 1 คน) พร้อมบันทึกชื่อเล่นที่พิมพ์
-function register_(user, guestId, nickname) {
-  guestId = String(guestId || '');
-  const nick = cleanNickname_(nickname);
-  if (!nick) return { ok: false, error: 'bad_nickname' };
-  if (!rateLimit_(user.sub, 'register', 10, 600)) return { ok: false, error: 'rate_limit' };
-
+// ทำงานใน lock ของสคริปต์ ถ้ารอคิวเกิน LOCK_WAIT_MS คืน { ok:false, error:'busy' } (ยังไม่ได้บันทึกอะไร ลองใหม่ได้)
+function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  if (!lock.tryLock(LOCK_WAIT_MS)) return { ok: false, error: 'busy' };
   try {
-    const g = readTable_('guests').filter((x) => String(x.guest_id) === guestId)[0];
-    if (!g) return { ok: false, error: 'guest_not_found' };
-
-    revokeStaleLinks_(user.sub);
-    const active = readTable_('line_links').filter(
-      (l) => l.line_user_id === user.sub && l.status === 'active'
-    );
-    if (active.length) {
-      if (String(active[0].guest_id) === guestId) return { ok: true, me: meView_(user.sub) };
-      return { ok: false, error: 'already_registered' };
-    }
-
-    stampNickname_(guestId, nick);
-    appendRow_('line_links', {
-      link_id: 'L' + Utilities.getUuid().slice(0, 8),
-      line_user_id: user.sub,
-      card_no: String(g.card_no),
-      guest_id: guestId,
-      linked_at: now_(),
-      status: 'active',
-      display_name: user.name,
-      guest_name: String(g.display || g.full_name),
-    });
-    audit_(user.sub, 'register', guestId);
-    CacheService.getScriptCache().remove('lnk:' + user.sub);
+    return fn();
   } finally {
     lock.releaseLock();
   }
-  logRows_(user, [['seat', 'register', guestId + ' | ' + nick]]);
-  const me = meView_(user.sub);
-  return { ok: true, me: me };
 }
 
-// ลิงก์ active ของบัญชีนี้ที่ชี้ไปหา guest_id ที่ไม่มีในรายชื่อแล้ว → เปลี่ยนสถานะเป็น stale (แถวยังอยู่เป็น log)
-// ทำให้ลงทะเบียนใหม่ได้ ไม่ติด "ยืนยันตัวตนไว้แล้ว" (เรียกภายใน lock ของผู้เรียกเท่านั้น)
-function revokeStaleLinks_(userId) {
-  const ids = {};
-  readTable_('guests').forEach((g) => { ids[String(g.guest_id)] = 1; });
+// หัวตาราง + guest_id ทั้งคอลัมน์ A ของแท็บ guests (อ่าน 2 ครั้ง ไม่แตะคอลัมน์สูตร)
+function guestSheetInfo_() {
+  const sh = sheet_('guests');
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const ids = sh.getRange(2, 1, Math.max(sh.getMaxRows() - 1, 1), 1).getValues().map((r) => String(r[0]));
+  let n = ids.length;
+  while (n > 0 && ids[n - 1] === '') n--;
+  return { sh: sh, head: head, ids: ids.slice(0, n), n: n };
+}
+
+// อ่านแท็บ guests เฉพาะคอลัมน์ข้อมูล (ข้ามคอลัมน์สูตร) เป็นช่วงคอลัมน์ที่ติดกัน
+function readGuests_() {
+  const info = guestSheetInfo_();
+  if (!info.n) return [];
+  const rows = info.ids.map(() => ({}));
+  const head = info.head;
+  const usable = (i) => head[i] && !GUEST_FORMULA_COLS[head[i]];
+  let i = 0;
+  while (i < head.length) {
+    if (!usable(i)) { i++; continue; }
+    let j = i;
+    while (j + 1 < head.length && usable(j + 1)) j++;
+    const vals = info.sh.getRange(2, i + 1, info.n, j - i + 1).getValues();
+    for (let r = 0; r < info.n; r++) for (let c = i; c <= j; c++) rows[r][head[c]] = vals[r][c - i];
+    i = j + 1;
+  }
+  return rows.filter((g) => String(g.guest_id) !== '');
+}
+
+// เขียนแถวใหม่ใน guests เฉพาะช่วงคอลัมน์ข้อมูลที่มีค่าที่ต้องเขียน (ไม่แตะคอลัมน์สูตร)
+function writeGuestRow_(info, row, obj) {
+  const head = info.head;
+  const usable = (i) => head[i] && !GUEST_FORMULA_COLS[head[i]];
+  let i = 0;
+  while (i < head.length) {
+    if (!usable(i)) { i++; continue; }
+    let j = i;
+    while (j + 1 < head.length && usable(j + 1)) j++;
+    const part = head.slice(i, j + 1);
+    if (part.some((h) => obj[h] !== undefined)) {
+      info.sh.getRange(row, i + 1, 1, part.length).setValues([part.map((h) => (obj[h] === undefined ? '' : obj[h]))]);
+    }
+    i = j + 1;
+  }
+}
+
+// อ่าน line_links ครั้งเดียว: คืนลิงก์ active ของบัญชีนี้ และเปลี่ยนลิงก์ที่ชี้ไปหา guest_id ที่ไม่มีแล้วเป็น stale
+// (เช่น เปลี่ยนรหัสแขก G### เป็น I### แถวยังอยู่เป็น log) เรียกภายใน lock เท่านั้น
+function myLinks_(userId, validIds) {
   const sh = sheet_('line_links');
   const values = sh.getDataRange().getValues();
   const head = values[0].map(String);
   const iUser = head.indexOf('line_user_id');
   const iGid = head.indexOf('guest_id');
   const iStatus = head.indexOf('status');
-  let n = 0;
+  const active = [];
+  let stale = 0;
   for (let r = 1; r < values.length; r++) {
-    if (values[r][iUser] === userId && values[r][iStatus] === 'active' && !ids[String(values[r][iGid])]) {
+    if (values[r][iUser] !== userId || values[r][iStatus] !== 'active') continue;
+    const gid = String(values[r][iGid]);
+    if (!validIds || validIds[gid]) {
+      active.push({ row: r + 1, guest_id: gid });
+    } else {
       sh.getRange(r + 1, iStatus + 1).setValue('stale');
-      n++;
+      values[r][iStatus] = 'stale';
+      stale++;
     }
   }
-  if (n) {
-    audit_(userId, 'revoke_stale', n + ' link');
-    CacheService.getScriptCache().remove('lnk:' + userId);
+  return { sh: sh, values: values, head: head, iStatus: iStatus, active: active, stale: stale };
+}
+
+// เพิ่มแถวจากข้อมูลที่อ่านมาแล้ว (ไม่ต้องอ่านชีตซ้ำ) ใช้แถวแรกที่คอลัมน์ A ว่าง เขียนเฉพาะคอลัมน์ข้อมูล
+function appendToValues_(sh, values, obj) {
+  const head = values[0].map(String);
+  let lastIdx = -1;
+  head.forEach((h, i) => { if (obj[h] !== undefined) lastIdx = i; });
+  const width = lastIdx + 1;
+  let row = values.length + 1;
+  for (let r = 1; r < values.length; r++) {
+    if (values[r][0] === '') { row = r + 1; break; }
   }
-  return n;
+  const out = head.slice(0, width).map((h) => (obj[h] === undefined ? '' : obj[h]));
+  sh.getRange(row, 1, 1, width).setValues([out]);
+  if (row - 1 < values.length) values[row - 1] = out; else values.push(out);
+}
+
+function idSet_(ids) {
+  const o = {};
+  ids.forEach((id) => { o[id] = 1; });
+  return o;
+}
+
+// ยืนยันตัวตน: บัญชีไลน์นี้ = แขกคนนี้ (1 บัญชีไลน์ ต่อ 1 คน) พร้อมบันทึกชื่อเล่นที่พิมพ์
+// ใน lock: อ่าน guests (หัว+คอลัมน์ A) 1 รอบ, line_links 1 รอบ, เขียน 2 ครั้ง / audit + log ทำนอก lock
+function register_(user, guestId, nickname) {
+  guestId = String(guestId || '');
+  const nick = cleanNickname_(nickname);
+  if (!nick) return { ok: false, error: 'bad_nickname' };
+  if (!rateLimit_(user.sub, 'register', 10, 600)) return { ok: false, error: 'rate_limit' };
+
+  let g = directory_().filter((x) => x.id === guestId)[0];
+  if (!g) {
+    CacheService.getScriptCache().remove('dir'); // เผื่อเจ้าของงานเพิ่งเพิ่มชื่อในชีต
+    g = directory_().filter((x) => x.id === guestId)[0];
+  }
+  if (!g) return { ok: false, error: 'guest_not_found' };
+
+  const out = withLock_(() => {
+    const info = guestSheetInfo_();
+    const rowIdx = info.ids.indexOf(guestId);
+    if (rowIdx < 0) return { ok: false, error: 'guest_not_found' };
+    const L = myLinks_(user.sub, idSet_(info.ids));
+    if (L.active.length) {
+      if (L.active[0].guest_id === guestId) return { ok: true, already: true, stale: L.stale };
+      return { ok: false, error: 'already_registered', stale: L.stale };
+    }
+    const iNick = info.head.indexOf('nickname');
+    if (iNick >= 0) info.sh.getRange(rowIdx + 2, iNick + 1).setValue(nick);
+    appendToValues_(L.sh, L.values, {
+      link_id: 'L' + Utilities.getUuid().slice(0, 8),
+      line_user_id: user.sub,
+      card_no: g.c,
+      guest_id: guestId,
+      linked_at: now_(),
+      status: 'active',
+      display_name: user.name,
+      guest_name: g.n,
+    });
+    return { ok: true, stale: L.stale };
+  });
+
+  if (out.stale) audit_(user.sub, 'revoke_stale', out.stale + ' link');
+  if (!out.ok) {
+    if (out.stale) CacheService.getScriptCache().remove('lnk:' + user.sub);
+    return { ok: false, error: out.error };
+  }
+  CacheService.getScriptCache().put('lnk:' + user.sub, guestId, 300); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
+  if (!out.already) {
+    audit_(user.sub, 'register', guestId);
+    logRows_(user, [['seat', 'register', guestId + ' | ' + nick]]);
+  }
+  return { ok: true, me: meView_(user.sub) };
 }
 
 // แขกหาชื่อตัวเองไม่เจอ → เพิ่มชื่อที่พิมพ์เข้า guests (source = self_added) แล้วผูกกับบัญชีไลน์นี้เลย
@@ -283,28 +362,24 @@ function registerNew_(user, name) {
   const nm = cleanNickname_(name);
   if (!nm) return { ok: false, error: 'bad_nickname' };
   if (!rateLimit_(user.sub, 'regnew', 3, 600)) return { ok: false, error: 'rate_limit' };
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  let gid;
-  try {
-    revokeStaleLinks_(user.sub);
-    const active = readTable_('line_links').filter((l) => l.line_user_id === user.sub && l.status === 'active');
-    if (active.length) return { ok: false, error: 'already_registered' };
+
+  const out = withLock_(() => {
+    const info = guestSheetInfo_();
+    const L = myLinks_(user.sub, idSet_(info.ids));
+    if (L.active.length) return { ok: false, error: 'already_registered', stale: L.stale };
     let n = 0;
-    readTable_('guests').forEach((g) => {
-      const m = /^X(\d+)$/.exec(String(g.guest_id));
+    info.ids.forEach((id) => {
+      const m = /^X(\d+)$/.exec(id);
       if (m) n = Math.max(n, Number(m[1]));
     });
-    gid = 'X' + ('000' + (n + 1)).slice(-3);
-    addGuestRow_({
-      guest_id: gid,
-      full_name: nm,
-      nickname: nm,
-      who_is: 'แขกเพิ่ม (ไม่พบในรายชื่อ)',
-      card_no: gid,
-      source: 'self_added',
-    });
-    appendRow_('line_links', {
+    const gid = 'X' + ('000' + (n + 1)).slice(-3);
+    let row = info.n + 2; // ต่อท้ายรายชื่อ หรือใช้แถวว่างแถวแรกที่อยู่ระหว่างกลาง
+    for (let i = 0; i < info.ids.length; i++) {
+      if (info.ids[i] === '') { row = i + 2; break; }
+    }
+    const rec = { guest_id: gid, full_name: nm, nickname: nm, who_is: 'แขกเพิ่ม (ไม่พบในรายชื่อ)', card_no: gid, source: 'self_added' };
+    writeGuestRow_(info, row, rec);
+    appendToValues_(L.sh, L.values, {
       link_id: 'L' + Utilities.getUuid().slice(0, 8),
       line_user_id: user.sub,
       card_no: gid,
@@ -314,55 +389,36 @@ function registerNew_(user, name) {
       display_name: user.name,
       guest_name: nm,
     });
-    audit_(user.sub, 'register_new', gid + ' ' + nm);
-    const cache = CacheService.getScriptCache();
+    return { ok: true, gid: gid, rec: rec, stale: L.stale };
+  });
+
+  if (out.stale) audit_(user.sub, 'revoke_stale', out.stale + ' link');
+  if (!out.ok) return { ok: false, error: out.error };
+  const cache = CacheService.getScriptCache();
+  // เติมแขกใหม่เข้ารายชื่อในแคชเลย ไม่ต้องอ่านชีตใหม่ทั้งแท็บ
+  try {
+    const list = directory_();
+    if (!list.some((x) => x.id === out.gid)) list.push(compact_(Object.assign({ display: '', search_key: '', side: '', table_no: '' }, out.rec)));
+    cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
+  } catch (e) {
     cache.remove('dir');
-    cache.remove('lnk:' + user.sub);
-  } finally {
-    lock.releaseLock();
   }
-  logRows_(user, [['seat', 'register_new', gid + ' | ' + nm]]);
+  cache.put('lnk:' + user.sub, out.gid, 300);
+  audit_(user.sub, 'register_new', out.gid + ' ' + nm);
+  logRows_(user, [['seat', 'register_new', out.gid + ' | ' + nm]]);
   return { ok: true, me: meView_(user.sub) };
 }
 
-// เพิ่มแถวใน guests โดยเขียนเฉพาะคอลัมน์ที่ระบุ (ไม่ทับสูตรในคอลัมน์ search_key / line_name / ยอดซอง)
-// ใช้แถวว่างแถวแรก (ที่มีสูตรรออยู่) ถ้าไม่มีก็ต่อท้าย
-function addGuestRow_(obj) {
-  const sh = sheet_('guests');
-  const last = Math.max(sh.getLastRow(), 2);
-  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
-  const colA = sh.getRange(1, 1, last, 1).getValues();
-  let row = last + 1;
-  for (let r = 1; r < colA.length; r++) {
-    if (colA[r][0] === '') { row = r + 1; break; }
-  }
-  Object.keys(obj).forEach((k) => {
-    const i = head.indexOf(k);
-    if (i >= 0) sh.getRange(row, i + 1).setValue(obj[k]);
-  });
-}
-
-
 // ยกเลิกการยืนยันตัวตน (เลือกผิดคน) แล้วกลับไปเลือกใหม่ได้
 function unregister_(user) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const sh = sheet_('line_links');
-    const values = sh.getDataRange().getValues();
-    const head = values[0].map(String);
-    const iUser = head.indexOf('line_user_id');
-    const iStatus = head.indexOf('status');
-    for (let r = 1; r < values.length; r++) {
-      if (values[r][iUser] === user.sub && values[r][iStatus] === 'active') {
-        sh.getRange(r + 1, iStatus + 1).setValue('revoked');
-      }
-    }
-    audit_(user.sub, 'unregister', '');
-    CacheService.getScriptCache().remove('lnk:' + user.sub);
-  } finally {
-    lock.releaseLock();
-  }
+  const out = withLock_(() => {
+    const L = myLinks_(user.sub, null);
+    L.active.forEach((a) => L.sh.getRange(a.row, L.iStatus + 1).setValue('revoked'));
+    return { ok: true, n: L.active.length };
+  });
+  if (!out.ok) return out;
+  CacheService.getScriptCache().put('lnk:' + user.sub, '-', 300);
+  audit_(user.sub, 'unregister', out.n + ' link');
   logRows_(user, [['seat', 'unregister', '']]);
   return { ok: true };
 }
@@ -373,6 +429,11 @@ function unregister_(user) {
 // เมนูของแต่ละคนจะถูกสลับเป็น 'main' (6 ปุ่ม) หลังลงทะเบียน และกลับเป็นเมนูเริ่มต้นถ้ายกเลิก
 
 const LINE_API = 'https://api.line.me/v2/bot';
+
+// ลิงก์เปิดหน้า LIFF: ถ้าตั้ง LIFF แยกหน้าไว้ใช้ตัวนั้น (เปิดเร็วกว่า ไม่ต้องโหลด 2 รอบ) ไม่งั้นใช้ตัวหลัก + path
+function liffUrl_(page) {
+  return LIFF_PAGE[page] ? 'https://liff.line.me/' + LIFF_PAGE[page] : LIFF_BASE + '/' + page;
+}
 const LINE_DATA_API = 'https://api-data.line.me/v2/bot';
 
 function props_() {
@@ -408,12 +469,12 @@ function setupRichMenus() {
   const list = JSON.parse(lineFetch_('get', LINE_API + '/richmenu/list').getContentText());
   (list.richmenus || []).forEach((m) => lineFetch_('delete', LINE_API + '/richmenu/' + m.richMenuId));
 
-  const paths = ['/seat', '/info', '/photo', '/wish', '/gift', '/map'];
+  const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
   const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่และผังงาน'];
   const xs = [0, 834, 1667], ws = [834, 833, 833];
-  const areas = paths.map((p, i) => ({
+  const areas = pages.map((p, i) => ({
     bounds: { x: xs[i % 3], y: Math.floor(i / 3) * 843, width: ws[i % 3], height: 843 },
-    action: { type: 'uri', label: labels[i], uri: LIFF_BASE + p },
+    action: { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
     { size: { width: 2500, height: 1686 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
@@ -465,6 +526,7 @@ function handleEvent_(ev) {
   const who = { sub: uid, name: '' };
 
   if (ev.type === 'follow') {
+    if (!rateLimit_(uid, 'follow', 5, 600)) return; // กันคำขอปลอมยิงซ้ำ (webhook ตรวจลายเซ็นไม่ได้)
     reply_(ev.replyToken, [welcomeFlex_()]);
     logRows_(who, [['oa', 'follow', '']]);
     return;
@@ -569,8 +631,8 @@ function welcomeFlex_() {
         spacing: 'sm',
         paddingAll: '16px',
         contents: [
-          btn_('ลงทะเบียน / ดูโต๊ะ', LIFF_BASE + '/seat', true),
-          btn_('แผนที่การเดินทาง', LIFF_BASE + '/map', false),
+          btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
+          btn_('แผนที่การเดินทาง', liffUrl_('map'), false),
         ],
       },
     },
@@ -660,7 +722,7 @@ function seatFlex_(me) {
         contents: [
           btn_('นำทางไปงานเลี้ยง', mapUrl_(WEDDING.hotel), true),
           btn_('นำทางไปโบสถ์', mapUrl_(WEDDING.church), false),
-          btn_('ตารางงานและเมนู', LIFF_BASE + '/info', false),
+          btn_('ตารางงานและเมนู', liffUrl_('info'), false),
         ],
       },
     },
@@ -687,11 +749,10 @@ function giftAdd_(user, req) {
   }
   const g = directory_().filter((x) => x.id === gid)[0];
   const giftId = 'GF' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(100 + Math.random() * 900);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
+  // สร้างไฟล์สลิปนอก lock (ช้าที่สุดในขั้นนี้) ถ้าบันทึกไม่สำเร็จค่อยย้ายไฟล์ไปถังขยะ
+  const file = DriveApp.getFolderById(SLIP_FOLDER_ID).createFile(Utilities.newBlob(bytes, 'image/jpeg', giftId + '.jpg'));
+  const out = withLock_(() => {
     if (slipRef && slipUsed_(slipRef)) return { ok: false, error: 'duplicate_slip' }; // เช็กซ้ำอีกครั้งตอนถือ lock
-    const file = DriveApp.getFolderById(SLIP_FOLDER_ID).createFile(Utilities.newBlob(bytes, 'image/jpeg', giftId + '.jpg'));
     appendRow_('gifts', {
       gift_id: giftId,
       card_no: g ? g.c : '',
@@ -706,8 +767,11 @@ function giftAdd_(user, req) {
       slip_ref: slipRef ? "'" + slipRef : '', // ' นำหน้า กันชีตแปลงเลขยาวเป็นตัวเลข
       qr_status: qrStatus,
     });
-  } finally {
-    lock.releaseLock();
+    return { ok: true };
+  });
+  if (!out.ok) {
+    try { file.setTrashed(true); } catch (e) {}
+    return out;
   }
   audit_(user.sub, 'gift_add', giftId + ' ' + amount + ' ' + qrStatus);
   logRows_(user, [['gift', 'gift_add', giftId + ' | ' + amount]]);
@@ -775,9 +839,7 @@ function wishAdd_(user, req) {
   const msg = String(req.message || '').replace(/\r/g, '').trim().slice(0, 300);
   if (msg.length < 2) return { ok: false, error: 'bad_message' };
   const g = directory_().filter((x) => x.id === gid)[0];
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
+  const out = withLock_(() => {
     appendRow_('wishes', {
       wish_id: 'W' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(100 + Math.random() * 900),
       card_no: g ? g.c : '',
@@ -787,9 +849,9 @@ function wishAdd_(user, req) {
       created_at: now_(),
       show_public: req.show_public === false ? 'FALSE' : 'TRUE',
     });
-  } finally {
-    lock.releaseLock();
-  }
+    return { ok: true };
+  });
+  if (!out.ok) return out;
   logRows_(user, [['wish', 'wish_add', msg.length + ' chars']]);
   return { ok: true };
 }
@@ -808,20 +870,19 @@ function wishList_(user) {
 /* ---------- อัลบั้มรูป ---------- */
 
 // แขกอัปโหลดรูป (JPEG base64 ทีละรูป) → เก็บใน 03_guest_photos + บันทึกแถวในแท็บ uploads
+// หน้าเว็บส่งพร้อมกันได้หลายรูป จึงนับโควตาใน lock ตอนบันทึก (เกินโควตา → ย้ายไฟล์ที่เพิ่งสร้างไปถังขยะ)
 function photoAdd_(user, req) {
   if (!rateLimit_(user.sub, 'photo', 80, 600)) return { ok: false, error: 'rate_limit' };
   const gid = linkedGuestId_(user.sub);
   if (gid === '-') return { ok: false, error: 'not_registered' };
-  const used = readTable_('uploads').filter((u) => String(u.line_user_id) === user.sub).length;
-  if (used >= PHOTO_LIMIT_PER_USER) return { ok: false, error: 'photo_limit', limit: PHOTO_LIMIT_PER_USER };
   const bytes = decodeJpeg_(req.photo, PHOTO_MAX_BYTES);
   if (!bytes) return { ok: false, error: 'bad_photo' };
   const g = directory_().filter((x) => x.id === gid)[0];
   const upId = 'UP' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(100 + Math.random() * 900);
   const file = DriveApp.getFolderById(PHOTO_FOLDER_ID).createFile(Utilities.newBlob(bytes, 'image/jpeg', upId + '.jpg'));
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
+  const out = withLock_(() => {
+    const used = readTable_('uploads').filter((u) => String(u.line_user_id) === user.sub).length;
+    if (used >= PHOTO_LIMIT_PER_USER) return { ok: false, error: 'photo_limit', limit: PHOTO_LIMIT_PER_USER };
     appendRow_('uploads', {
       upload_id: upId,
       card_no: g ? g.c : '',
@@ -830,10 +891,12 @@ function photoAdd_(user, req) {
       created_at: now_(),
       approved: '',
     });
-  } finally {
-    lock.releaseLock();
+    return { ok: true, upload_id: upId, left: Math.max(0, PHOTO_LIMIT_PER_USER - used - 1) };
+  });
+  if (!out.ok) {
+    try { file.setTrashed(true); } catch (e) {}
   }
-  return { ok: true, upload_id: upId, left: Math.max(0, PHOTO_LIMIT_PER_USER - used - 1) };
+  return out;
 }
 
 // ลิงก์โฟลเดอร์รูปช่างภาพ (ให้เฉพาะแขกที่ลงทะเบียนแล้ว)
@@ -858,8 +921,9 @@ function log_(user, events) {
 }
 
 // rows = [[page, event, detail], ...] เติม เวลา/บัญชีไลน์/แขก/การ์ด ให้เอง
+// ไม่เขียนชีตทันที: ใส่คิวใน Script Properties (เร็ว ไม่ต้องรอ lock) แล้ว warm_ เขียนลง wedding_activity ทุก 5 นาที
 function logRows_(user, rows) {
-  if (!ACTIVITY_SHEET_ID || !rows.length) return;
+  if (!ACTIVITY_SHEET_ID || !rows || !rows.length) return;
   try {
     const gid = linkedGuestId_(user.sub);
     const g = gid === '-' ? null : directory_().filter((x) => x.id === gid)[0];
@@ -867,15 +931,46 @@ function logRows_(user, rows) {
     const out = rows.map((r) => [
       ts, user.sub, safe_(user.name), g ? g.id : '', g ? g.n : '', g ? g.c : '', r[0], r[1], safe_(r[2]),
     ]);
-    const lock = LockService.getScriptLock();
-    lock.waitLock(5000);
     try {
-      const sh = SpreadsheetApp.openById(ACTIVITY_SHEET_ID).getSheetByName('activity');
-      sh.getRange(sh.getLastRow() + 1, 1, out.length, out[0].length).setValues(out);
-    } finally {
-      lock.releaseLock();
+      props_().setProperty(LOG_Q + Date.now() + '_' + Utilities.getUuid().slice(0, 6), JSON.stringify(out));
+    } catch (e) {
+      writeActivity_(out, 3000); // คิวเต็ม/โควตาหมด → เขียนตรง
     }
   } catch (e) {} // บันทึกกิจกรรมพลาด ต้องไม่ทำให้การใช้งานหลักพัง
+}
+
+function writeActivity_(rows, waitMs) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(waitMs)) return false;
+  try {
+    const sh = SpreadsheetApp.openById(ACTIVITY_SHEET_ID).getSheetByName('activity');
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  } finally {
+    lock.releaseLock();
+  }
+  return true;
+}
+
+// เขียนคิว log ลงแท็บ activity ทีเดียว (warm_ เรียกทุก 5 นาที) คืนจำนวนแถวที่เขียน
+function flushLogQueue_() {
+  const p = props_();
+  const all = p.getProperties();
+  const keys = Object.keys(all).filter((k) => k.indexOf(LOG_Q) === 0).sort().slice(0, LOG_FLUSH_MAX);
+  if (!keys.length) return 0;
+  let rows = [];
+  keys.forEach((k) => {
+    try {
+      rows = rows.concat(JSON.parse(all[k]).filter((r) => Array.isArray(r) && r.length === 9));
+    } catch (e) {}
+  });
+  if (rows.length && !writeActivity_(rows, 15000)) return 0;
+  keys.forEach((k) => p.deleteProperty(k));
+  return rows.length;
+}
+
+// รันเองจาก editor ได้ ถ้าอยากเห็น log ทันทีไม่รอ 5 นาที
+function flushLogsNow() {
+  Logger.log('flushed rows: ' + flushLogQueue_());
 }
 
 // ตัดความยาว และกันข้อความที่ขึ้นต้นด้วย = + - @ ถูกชีตตีความเป็นสูตร
@@ -922,9 +1017,12 @@ function appendRow_(name, obj) {
   sh.getRange(row, 1, 1, width).setValues([head.slice(0, width).map((h) => (obj[h] === undefined ? '' : obj[h]))]);
 }
 
+// appendRow ของ Apps Script ต่อท้ายแบบไม่ชนกัน จึงเรียกนอก lock ได้
 function audit_(userId, action, result) {
   try {
-    appendRow_('audit_log', { ts: now_(), line_user_id: userId, action: action, result: result });
+    let t = String(result === undefined || result === null ? '' : result).slice(0, 500);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;
+    sheet_('audit_log').appendRow([now_(), String(userId), String(action), t]);
   } catch (e) {}
 }
 
@@ -955,8 +1053,11 @@ function json_(obj) {
 // ถูกเรียกโดย trigger ทุก 5 นาที: ทำให้เซิร์ฟเวอร์ไม่ "หลับ" และรายชื่ออยู่ในแคชเสมอ
 // แขกที่เปิดหน้าจึงไม่ต้องรอโหลดชีต
 function warm_() {
+  try {
+    flushLogQueue_();
+  } catch (e) {}
   const cache = CacheService.getScriptCache();
-  const list = readTable_('guests').map(compact_);
+  const list = readGuests_().map(compact_);
   try {
     cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {}
@@ -1012,6 +1113,11 @@ function runAdminTasks_() {
 }
 
 function doAdminTask_(action, id) {
+  // richmenu = สร้าง Rich Menu ใหม่ตามลิงก์ใน LIFF_PAGE (ไม่ต้องใส่ file_id)
+  if (action === 'richmenu') {
+    setupRichMenus();
+    return 'สร้าง Rich Menu ใหม่แล้ว: ' + props_().getProperty('RICHMENU_MAIN');
+  }
   if (!id) throw new Error('ไม่มี file_id');
   if (PROTECTED_IDS[id]) throw new Error('เป็นไฟล์/โฟลเดอร์หลักของระบบ ห้ามแตะ');
   let item, isFolder = false;

@@ -34,6 +34,7 @@
   .open { width:100%; padding:14px 0; border-radius:14px; background:var(--ph); color:#fff; font-weight:800; font-size:18px; }
   .open:disabled { opacity:.55; }
 </style>
+<script src="/wedding-liff/config.js" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="photo"></script>
 </head>
@@ -49,7 +50,7 @@
 
   <div class="view" id="v-up">
     <h1>อัปโหลดรูปของคุณ</h1>
-    <p class="sub">เลือกได้ครั้งละไม่เกิน 20 รูป</p>
+    <p class="sub">เลือกได้ครั้งละไม่เกิน <b>5 รูป</b><br><span style="font-size:14px">(รวมทั้งหมดไม่เกิน 30 รูปต่อบัญชีไลน์ อยากส่งเพิ่มก็กดเลือกรอบถัดไปได้)</span></p>
     <div class="card">
       <button class="pick" id="pick">📷 เลือกรูปจากเครื่อง</button>
       <input type="file" id="file" accept="image/*" multiple style="display:none">
@@ -76,8 +77,8 @@
 document.addEventListener("gate-ok", function(){ document.getElementById("content").style.visibility = "visible"; });
 if (window.GATE_ME) document.getElementById("content").style.visibility = "visible";
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec';
-const MAX_FILES = 20;
+const MAX_FILES = 5; // ต่อ 1 รอบ
+const PARALLEL = 3; // ส่งพร้อมกันกี่รูป
 const $ = (id) => document.getElementById(id);
 
 function showView(id) {
@@ -90,12 +91,7 @@ window.NAV_BACK = function () { if ($('v-home').style.display === 'block') retur
 
 async function api(action, data) {
   await Promise.race([window.liffReady, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
-  });
-  const j = await res.json();
+  const j = await WL.post(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {}), { retryNet: action === 'photographer_link' });
   if (!j.ok && j.error === 'auth') { liff.logout(); liff.login({ redirectUri: location.href }); throw new Error('auth'); }
   return j;
 }
@@ -107,7 +103,7 @@ $('open').addEventListener('click', async () => {
   try {
     const r = await api('photographer_link');
     if (!r.ok) {
-      if (r.error === 'not_registered') { location.replace('/wedding-liff/seat/?next=photo'); return; }
+      if (r.error === 'not_registered') { WL.go('seat', 'photo'); return; }
       st.className = 'st err'; st.textContent = 'เปิดไม่สำเร็จ ลองใหม่อีกครั้ง'; return;
     }
     st.textContent = '';
@@ -125,12 +121,12 @@ function toJpeg(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const s = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight)); // ด้านยาวไม่เกิน 2048 px
+      const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)); // ด้านยาวไม่เกิน 1600 px (ชัดพอดูบนจอ/พิมพ์ 4x6 ได้ และส่งเร็วขึ้นมาก)
       const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
-      let q = 0.85, out = c.toDataURL('image/jpeg', q);
-      while (out.length > 2.8e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); } // ไฟล์ไม่เกิน ~2 MB
+      let q = 0.8, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 2.0e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); } // ไฟล์ไม่เกิน ~1.5 MB
       resolve(out.split(',')[1]);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
@@ -148,7 +144,8 @@ $('file').addEventListener('change', () => {
     grid.appendChild(im);
   });
   const st = $('st'); st.className = 'st';
-  st.textContent = all.length > MAX_FILES ? 'เลือกมา ' + all.length + ' รูป ระบบรับ ' + MAX_FILES + ' รูปแรก ส่วนที่เหลืออัปโหลดรอบถัดไปได้' : '';
+  if (all.length > MAX_FILES) st.className = 'st err';
+  st.textContent = all.length > MAX_FILES ? 'เลือกมา ' + all.length + ' รูป ครั้งละไม่เกิน ' + MAX_FILES + ' รูป ระบบจะส่ง ' + MAX_FILES + ' รูปแรก ที่เหลือกดเลือกส่งรอบถัดไปได้' : '';
   const send = $('send');
   send.style.display = FILES.length ? 'block' : 'none';
   send.textContent = 'อัปโหลด ' + FILES.length + ' รูป';
@@ -158,34 +155,50 @@ $('send').addEventListener('click', async () => {
   if (!FILES.length) return;
   const send = $('send'), st = $('st'), bar = $('bar'), fill = $('barfill');
   send.disabled = true; $('pick').disabled = true; bar.style.display = 'block'; fill.style.width = '0';
-  let ok = 0, fail = 0, notReg = false, full = false;
-  for (let i = 0; i < FILES.length; i++) {
-    st.className = 'st'; st.textContent = 'กำลังอัปโหลด ' + (i + 1) + ' / ' + FILES.length + ' (อย่าปิดหน้านี้)';
-    let done = false;
-    for (let attempt = 0; attempt < 2 && !done; attempt++) {
+  const list = FILES.slice();
+  let ok = 0, fail = 0, done = 0, notReg = false, full = false, busy = false, authOut = false, left = null, next = 0;
+  const progress = () => {
+    st.className = 'st';
+    st.textContent = 'กำลังอัปโหลด ' + done + ' / ' + list.length + ' รูป (อย่าปิดหน้านี้)';
+    fill.style.width = Math.round((done / list.length) * 100) + '%';
+  };
+  progress();
+  // อัปโหลดทีละรูป แต่ส่งพร้อมกัน PARALLEL รูป
+  async function uploadOne(file) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const b64 = await toJpeg(FILES[i]);
+        const b64 = await toJpeg(file);
         const r = await api('photo_add', { photo: b64 });
-        if (r.ok) { ok++; done = true; }
-        else if (r.error === 'not_registered') { notReg = true; done = true; fail++; }
-        else if (r.error === 'photo_limit') { full = true; done = true; }
-        else if (r.error === 'rate_limit' || r.error === 'bad_photo') { fail++; done = true; }
+        if (r.ok) { ok++; if (typeof r.left === 'number') left = left === null ? r.left : Math.min(left, r.left); return; }
+        if (r.error === 'not_registered') { notReg = true; fail++; return; }
+        if (r.error === 'photo_limit') { full = true; return; }
+        if (r.error === 'busy') busy = true;
+        fail++; return;
       } catch (e) {
-        if (e.message === 'auth') return;
-        if (e.message === 'img') { fail++; done = true; }
+        if (e.message === 'auth') { authOut = true; return; }
+        if (e.message === 'img') { fail++; return; }
       }
     }
-    if (!done) fail++;
-    fill.style.width = Math.round(((i + 1) / FILES.length) * 100) + '%';
-    if (notReg || full) break;
+    fail++;
   }
-  if (notReg) { location.replace('/wedding-liff/seat/?next=photo'); return; }
+  async function worker() {
+    while (next < list.length && !notReg && !full && !authOut) {
+      const f = list[next++];
+      await uploadOne(f);
+      done++; progress();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, worker));
+  if (authOut) return;
+  if (notReg) { WL.go('seat', 'photo'); return; }
+  fill.style.width = '100%';
   st.className = fail || full ? 'st err' : 'st ok';
+  const leftTxt = left !== null && !full ? ' (อัปโหลดได้อีก ' + left + ' รูป)' : '';
   st.textContent = full
     ? (ok ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ' : '') + 'คุณอัปโหลดครบ 30 รูปแล้ว ขอบคุณมากค่ะ 💌'
     : fail
-    ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ไม่สำเร็จ ' + fail + ' รูป (เลือกรูปที่ไม่สำเร็จอีกครั้งได้)'
-    : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ 💌';
+    ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ไม่สำเร็จ ' + fail + ' รูป' + (busy ? ' เพราะมีคนใช้งานพร้อมกันเยอะ' : '') + ' (เลือกรูปที่ไม่สำเร็จอีกครั้งได้)' + leftTxt
+    : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ 💌' + leftTxt;
   FILES = []; $('file').value = ''; $('grid').replaceChildren();
   send.style.display = 'none'; send.disabled = false; $('pick').disabled = false;
 });

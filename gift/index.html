@@ -39,12 +39,14 @@
   .row small { color:var(--muted); display:block; }
   .st { font-size:13px; padding:2px 10px; border-radius:999px; background:#f7f0e2; color:var(--accent); white-space:nowrap; align-self:center; }
 </style>
+<script src="/wedding-liff/config.js" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="gift"></script>
-<script src="/wedding-liff/lib/jsQR.js"></script>
 <style>
   .qr { font-size:14px; margin-top:8px; line-height:1.5; }
   .qr.good { color:#1d6b32; } .qr.warn { color:#b26a00; }
+  .qr.wait { color:var(--muted); } .qr.wait::before { content:''; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border-radius:50%; border:2px solid #eee4d2; border-top-color:var(--accent); animation:qspin .8s linear infinite; }
+  @keyframes qspin { to { transform:rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -56,7 +58,7 @@
 
   <div class="card">
     <div class="bk">
-      <img id="bklogo" src="kbank.png" alt="ธนาคารกสิกรไทย">
+      <img id="bklogo" src="kbank.jpg" alt="ธนาคารกสิกรไทย">
       <span class="badge" id="bkbadge">ธนาคารกสิกรไทย</span>
     </div>
     <div class="lbl">ธนาคาร</div><div class="val">ธนาคารกสิกรไทย</div>
@@ -87,11 +89,10 @@
 document.addEventListener("gate-ok", function(){ document.getElementById("content").style.visibility = "visible"; });
 if (window.GATE_ME) document.getElementById("content").style.visibility = "visible";
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec';
 const ACCOUNT_NO = '6622132832';
 const $ = (id) => document.getElementById(id);
 
-// โลโก้ธนาคาร: ถ้ายังไม่มีไฟล์ kbank.png ให้แสดงป้ายข้อความแทน
+// โลโก้ธนาคาร: ถ้าโหลดไฟล์ kbank.jpg ไม่ได้ ให้แสดงป้ายข้อความแทน
 $('bklogo').addEventListener('error', () => { $('bklogo').style.display = 'none'; $('bkbadge').style.display = 'inline-block'; });
 
 /* ---------- คัดลอกเลขบัญชี ---------- */
@@ -115,12 +116,8 @@ $('copy').addEventListener('click', async () => {
 /* ---------- API ---------- */
 async function api(action, data) {
   await Promise.race([window.liffReady, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
-  });
-  const j = await res.json();
+  // gift_list ส่งซ้ำได้ → ลองใหม่ถ้าเน็ตหลุด / gift_add ไม่ลองซ้ำเมื่อเน็ตหลุด (กันซองซ้ำ) แต่ลองใหม่เมื่อ busy
+  const j = await WL.post(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {}), { retryNet: action === 'gift_list' });
   if (!j.ok && j.error === 'auth') { liff.logout(); liff.login({ redirectUri: location.href }); throw new Error('auth'); }
   return j;
 }
@@ -130,6 +127,7 @@ const ERR = {
   rate_limit: 'ส่งบ่อยเกินไป รอสักครู่แล้วลองใหม่',
   not_registered: 'ต้องลงทะเบียนก่อน',
   duplicate_slip: 'สลิปนี้เคยส่งเข้ามาแล้ว ไม่ต้องส่งซ้ำค่ะ ถ้าโอนเพิ่มอีกรายการ ให้แนบสลิปใบใหม่',
+  busy: WL.BUSY_TEXT,
 };
 
 /* ---------- อ่าน QR บนสลิป (ทำบนมือถือ ก่อนย่อรูป) ----------
@@ -137,6 +135,23 @@ const ERR = {
    ยอดเงินจริงตรวจภายหลังด้วยการเทียบ statement บัญชี
    ผล: found = เจอ QR สลิป / not_slip = เจอ QR แต่เป็น QR รับเงิน (PromptPay) ไม่ใช่สลิป / not_found = ไม่เจอ */
 let SLIP_REF = '', QR_ST = 'not_found';
+// ตัวอ่าน QR (130 KB) โหลดเบื้องหลังหลังหน้าแสดงแล้ว ไม่บล็อกการเปิดหน้า
+let QR_LIB = null;
+function loadQrLib() {
+  if (window.jsQR) return Promise.resolve();
+  if (!QR_LIB) {
+    QR_LIB = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = '/wedding-liff/lib/jsQR.min.js';
+      sc.onload = resolve;
+      sc.onerror = () => { QR_LIB = null; reject(new Error('qrlib')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return QR_LIB;
+}
+window.addEventListener('load', () => setTimeout(() => loadQrLib().catch(() => {}), 800));
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
 function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -191,7 +206,12 @@ $('file').addEventListener('change', async () => {
   $('err').textContent = ''; showQr('', '');
   if (!f) return;
   SLIP_REF = ''; QR_ST = 'not_found';
+  const sendBtn = $('send');
+  sendBtn.disabled = true;
+  showQr('wait', 'กำลังตรวจสลิป… ใช้เวลาไม่กี่วินาที');
+  await nextPaint(); // ให้ข้อความขึ้นก่อนเริ่มอ่านรูป (ช่วงอ่าน QR หน้าจอจะนิ่งไปครู่หนึ่ง)
   try {
+    await loadQrLib().catch(() => {});
     const raw = readSlipQR(await loadImage(f));
     if (raw && /^000201/.test(raw)) {
       QR_ST = 'not_slip';
@@ -211,6 +231,8 @@ $('file').addEventListener('change', async () => {
     SLIP = ''; $('thumb').style.display = 'none';
     $('err').textContent = 'อ่านรูปไม่ได้ ลองเลือกรูปสลิปใหม่อีกครั้ง';
   }
+  if ($('qr').classList.contains('wait')) showQr('', '');
+  sendBtn.disabled = false;
 });
 
 /* ---------- ส่งข้อมูล ---------- */
@@ -229,7 +251,7 @@ $('send').addEventListener('click', async () => {
   try {
     const r = await api('gift_add', { amount: amt, slip: SLIP.split(',')[1], slip_ref: SLIP_REF, qr_status: QR_ST });
     if (!r.ok) {
-      if (r.error === 'not_registered') { location.replace('/wedding-liff/seat/?next=gift'); return; }
+      if (r.error === 'not_registered') { WL.go('seat', 'gift'); return; }
       err.textContent = ERR[r.error] || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
       return;
     }

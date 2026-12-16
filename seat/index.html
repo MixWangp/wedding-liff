@@ -50,8 +50,7 @@
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
 </style>
-<link rel="preconnect" href="https://script.google.com">
-<link rel="preconnect" href="https://script.googleusercontent.com">
+<script src="/wedding-liff/config.js" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -61,8 +60,7 @@
 </main>
 
 <script>
-const LIFF_ID = '2013217105-DXIidXlj';
-const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec';
+const LIFF_ID = WL.liffId('seat');
 const RESULT_LIMIT = 30;
 
 const app = document.getElementById('app');
@@ -84,14 +82,11 @@ function show(...nodes) { app.replaceChildren(...nodes); }
 function msg(text, isErr) { return h('p', { class: 'msg' + (isErr ? ' err' : '') }, text); }
 
 let READY; const readyP = new Promise((r) => { READY = r; });
+// คำขอที่ส่งซ้ำได้โดยไม่เกิดข้อมูลซ้ำ → ลองใหม่เองถ้าเน็ตหลุด (busy ลองใหม่ให้ทุกคำขออยู่แล้วใน WL.post)
+const RETRY_NET = { init: 1, register: 1, unregister: 1 };
 async function api(action, data) {
   await readyP;
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // text/plain เพื่อไม่ให้เกิด CORS preflight
-    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
-  });
-  const j = await res.json();
+  const j = await WL.post(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {}), { retryNet: !!RETRY_NET[action] });
   if (!j.ok && j.error === 'auth') {
     liff.logout();
     liff.login({ redirectUri: location.href });
@@ -107,6 +102,7 @@ function errText(code) {
     guest_not_found: 'ไม่พบชื่อนี้ ลองค้นหาใหม่',
     bad_nickname: 'ชื่อเล่นต้องเป็นภาษาไทย ยาว 1-20 ตัวอักษร',
     not_registered: 'ยังไม่ได้ลงทะเบียน',
+    busy: WL.BUSY_TEXT,
   })[code] || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
 }
 
@@ -114,8 +110,8 @@ function errText(code) {
 
 const PAGE = 'seat';
 const NEXT_OK = { info: 1, photo: 1, wish: 1, gift: 1, map: 1 };
-const NEXT = (function () { try { const n = new URLSearchParams(location.search).get('next'); return n && NEXT_OK[n] ? n : ''; } catch (e) { return ''; } })();
-const goNext = () => location.replace('/wedding-liff/' + NEXT + '/');
+const NEXT = (function () { const n = WL.isLiffPrimary() ? '' : WL.takeNext(); return n && NEXT_OK[n] ? n : ''; })();
+const goNext = () => WL.go(NEXT);
 const QUEUE = [];
 let flushTimer = null;
 function track(event, detail) {
@@ -127,12 +123,7 @@ function flush() {
   if (!QUEUE.length) return;
   const events = QUEUE.splice(0, 20);
   try {
-    fetch(API_URL, {
-      method: 'POST',
-      keepalive: true,
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'log', idToken: liff.getIDToken(), events: events }),
-    }).catch(() => {});
+    WL.post({ action: 'log', idToken: liff.getIDToken(), events: events }, { keepalive: true }).catch(() => {});
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
@@ -350,7 +341,7 @@ async function askSeatCard() {
     if (!ctx || ctx.type !== 'utou') return;
     await Promise.race([
       liff.sendMessages([{ type: 'text', text: 'โต๊ะของฉัน' }]),
-      new Promise((r) => setTimeout(r, 2500)),
+      new Promise((r) => setTimeout(r, 1200)), // รอไม่เกิน 1.2 วิ ไม่ให้แขกรอนาน
     ]);
   } catch (e) {}
 }
@@ -367,7 +358,7 @@ async function register(g, typed) {
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     saveCache(LIST, r.me);
     await askSeatCard();
-    if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
+    if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -384,7 +375,7 @@ async function registerNew(typed) {
     LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
     await askSeatCard();
-    if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
+    if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
     renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -419,6 +410,7 @@ function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ l
   }
   try {
     await liff.init({ liffId: LIFF_ID });
+    if (WL.isLiffPrimary()) return; // LIFF กำลังพาไปหน้าจริง (มี path/query) ไม่ต้องทำต่อในรอบนี้
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     READY();
     // 2) ดึงข้อมูลล่าสุดเบื้องหลัง
