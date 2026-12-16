@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wedding</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
-<p>กำลังเปิด...</p>
+<p id="msg">กำลังเปิด...</p>
 <script>
 (function () {
   var s = new URLSearchParams(location.search).get('liff.state') || '';
   var m = s.match(/^\/(seat|info|photo|wish|gift|map)(\/|\?|$)/);
-  if (m) {
-    var q = s.indexOf('?') > -1 ? s.slice(s.indexOf('?')) : '';
-    location.replace('/wedding-liff/' + m[1] + '/' + q);
-  } else {
-    document.body.textContent = 'Wedding';
-  }
+  var msg = document.getElementById('msg');
+  if (!m) { msg.textContent = 'Wedding'; return; }
+  var q = s.indexOf('?') > -1 ? s.slice(s.indexOf('?')) : '';
+  liff.init({ liffId: '2013217105-DXIidXlj' })
+    .then(function () { location.replace('/wedding-liff/' + m[1] + '/' + q); })
+    .catch(function (e) { msg.textContent = 'เปิดไม่สำเร็จ: ' + (e && e.message ? e.message : e); });
 })();
 </script>
 </body>
