@@ -21,6 +21,8 @@
     } catch (e) {}
   }
 
+  var resolveLiff;
+  window.liffReady = new Promise(function (r) { resolveLiff = r; }); // พร้อมเรียก liff.getIDToken() แล้ว
   var resolveReady;
   window.gateReady = new Promise(function (r) { resolveReady = r; });
   var passed = false;
@@ -39,6 +41,7 @@
     try {
       await liff.init({ liffId: LIFF_ID });
       if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      resolveLiff();
       var res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },

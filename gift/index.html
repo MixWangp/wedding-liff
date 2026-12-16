@@ -5,11 +5,38 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ใส่ซอง</title>
 <style>
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:#3b3330; background:#faf6f1; }
-  main { max-width: 480px; margin: 0 auto; padding: 80px 24px; text-align: center; }
-  h1 { font-size: 24px; margin: 0 0 8px; }
-  p { color:#8a7f79; font-size: 17px; margin: 6px 0; }
-  .soon { display:inline-block; margin-top:24px; padding:8px 20px; border-radius:999px; background:#f3eee8; color:#b08968; font-size:16px; }
+  :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --kb:#138f2d; --kb-bg:#e6f5ea; --err:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
+  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 16px; line-height:1.5; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 16px; margin-bottom:14px; }
+  .bk { text-align:center; margin-bottom:10px; min-height:40px; }
+  .bk img { max-height:64px; max-width:70%; }
+  .badge { display:none; background:var(--kb); color:#fff; font-weight:700; font-size:18px; padding:8px 18px; border-radius:999px; }
+  .lbl { color:var(--muted); font-size:14px; margin-top:10px; }
+  .val { font-size:17px; font-weight:700; margin-top:2px; }
+  .acct { font-size:28px; font-weight:800; letter-spacing:1px; color:var(--kb); margin-top:2px; }
+  .copy { margin-top:12px; width:100%; padding:12px 0; border-radius:12px; background:var(--kb-bg); color:var(--kb); font-weight:700; font-size:16px; }
+  .copy.done { background:var(--kb); color:#fff; }
+  .qrbox { text-align:center; }
+  .qr { width:100%; max-width:320px; border-radius:12px; border:1px solid var(--line); display:block; margin:10px auto 0; }
+  .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
+  h2 { font-size:18px; margin:0 0 10px; }
+  .inp { width:100%; font: inherit; font-size:22px; font-weight:700; padding:12px 14px; border:2px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); }
+  .inp:focus { outline:none; border-color:var(--accent); }
+  .pick { margin-top:14px; width:100%; padding:13px 0; border-radius:12px; background:#f3eee8; color:var(--accent); font-weight:700; font-size:16px; border:2px dashed var(--accent); }
+  .thumb { display:none; max-width:100%; max-height:260px; margin:12px auto 0; border-radius:10px; border:1px solid var(--line); }
+  .send { margin-top:16px; width:100%; padding:14px 0; border-radius:14px; background:var(--accent); color:#fff; font-weight:800; font-size:18px; }
+  .send:disabled { opacity:.55; }
+  .err { color:var(--err); font-size:15px; margin-top:10px; min-height:20px; line-height:1.5; }
+  .ok { background:#eef8f0; border:1px solid #bfe3c8; border-radius:14px; padding:14px; margin-bottom:14px; text-align:center; color:#1d6b32; font-weight:700; line-height:1.6; display:none; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .row:last-child { border-bottom:0; }
+  .row small { color:var(--muted); display:block; }
+  .st { font-size:13px; padding:2px 10px; border-radius:999px; background:#f3eee8; color:var(--accent); white-space:nowrap; align-self:center; }
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="gift"></script>
@@ -17,9 +44,178 @@
 <body>
 <main id="content" style="visibility:hidden">
   <h1>ใส่ซอง</h1>
-  <p>โอนซองและแนบสลิป</p>
-  <div class="soon">เร็วๆ นี้</div>
+  <p class="sub">โอนด้วยเลขบัญชีหรือ QR แล้วแนบสลิปที่นี่<br>(ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องกรอกหน้านี้)</p>
+
+  <div class="ok" id="okbox"></div>
+
+  <div class="card">
+    <div class="bk">
+      <img id="bklogo" src="kbank.png" alt="ธนาคารกสิกรไทย">
+      <span class="badge" id="bkbadge">ธนาคารกสิกรไทย</span>
+    </div>
+    <div class="lbl">ธนาคาร</div><div class="val">ธนาคารกสิกรไทย</div>
+    <div class="lbl">ชื่อบัญชี</div><div class="val">นาย ชนวิชญ์ หวังภุชเคนทร์</div>
+    <div class="lbl">เลขที่บัญชี</div><div class="acct">662-2-13283-2</div>
+    <button class="copy" id="copy">คัดลอกเลขบัญชี</button>
+  </div>
+
+  <div class="card qrbox">
+    <h2>หรือสแกนจ่ายด้วย PromptPay</h2>
+    <img class="qr" src="qr.jpg" alt="QR โอนเงิน">
+    <p class="hint">สแกนจากมือถือเครื่องเดียวกันไม่ได้ ให้กดค้างที่รูปเพื่อบันทึกลงเครื่อง แล้วเปิดแอปธนาคาร เลือก "สแกนจากรูปภาพ" หรือใช้เลขบัญชีด้านบนแทน</p>
+  </div>
+
+  <div class="card">
+    <h2>แจ้งการโอน</h2>
+    <div class="lbl" style="margin-top:0">จำนวนเงินที่ใส่ซอง (บาท)</div>
+    <input class="inp" id="amt" inputmode="decimal" autocomplete="off" placeholder="เช่น 1,000">
+    <button class="pick" id="pick">📎 แนบสลิปการโอน</button>
+    <input type="file" id="file" accept="image/*" style="display:none">
+    <img class="thumb" id="thumb" alt="สลิป">
+    <div class="err" id="err"></div>
+    <button class="send" id="send">ส่งข้อมูลซอง</button>
+  </div>
+
+  <div class="card" id="histcard" style="display:none">
+    <h2>รายการที่ส่งแล้ว</h2>
+    <div id="hist"></div>
+  </div>
 </main>
-<script>document.addEventListener("gate-ok",function(){document.getElementById("content").style.visibility="visible";});if(window.GATE_ME)document.getElementById("content").style.visibility="visible";</script>
+
+<script>
+document.addEventListener("gate-ok", function(){ document.getElementById("content").style.visibility = "visible"; });
+if (window.GATE_ME) document.getElementById("content").style.visibility = "visible";
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt/exec';
+const ACCOUNT_NO = '6622132832';
+const $ = (id) => document.getElementById(id);
+
+// โลโก้ธนาคาร: ถ้ายังไม่มีไฟล์ kbank.png ให้แสดงป้ายข้อความแทน
+$('bklogo').addEventListener('error', () => { $('bklogo').style.display = 'none'; $('bkbadge').style.display = 'inline-block'; });
+
+/* ---------- คัดลอกเลขบัญชี ---------- */
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, 99);
+    const ok = document.execCommand('copy'); document.body.removeChild(ta); return ok;
+  } catch (e) { return false; }
+}
+$('copy').addEventListener('click', async () => {
+  const ok = await copyText(ACCOUNT_NO);
+  const b = $('copy');
+  b.textContent = ok ? 'คัดลอกแล้ว ✓' : 'คัดลอกไม่ได้ กดค้างที่เลขบัญชีเพื่อคัดลอก';
+  b.classList.toggle('done', ok);
+  setTimeout(() => { b.textContent = 'คัดลอกเลขบัญชี'; b.classList.remove('done'); }, 2500);
+});
+
+/* ---------- API ---------- */
+async function api(action, data) {
+  await Promise.race([window.liffReady, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {})),
+  });
+  const j = await res.json();
+  if (!j.ok && j.error === 'auth') { liff.logout(); liff.login({ redirectUri: location.href }); throw new Error('auth'); }
+  return j;
+}
+const ERR = {
+  bad_amount: 'จำนวนเงินไม่ถูกต้อง กรอกเป็นตัวเลข เช่น 1000 หรือ 1,000',
+  bad_slip: 'ไฟล์สลิปไม่ถูกต้อง ลองเลือกรูปใหม่อีกครั้ง',
+  rate_limit: 'ส่งบ่อยเกินไป รอสักครู่แล้วลองใหม่',
+  not_registered: 'ต้องลงทะเบียนก่อน',
+};
+
+/* ---------- แนบสลิป: ย่อรูปเป็น JPEG ก่อนส่ง ---------- */
+let SLIP = ''; // data URL (jpeg)
+function toJpeg(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      let q = 0.85, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 3.6e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
+    img.src = url;
+  });
+}
+$('pick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const f = $('file').files[0];
+  $('err').textContent = '';
+  if (!f) return;
+  try {
+    SLIP = await toJpeg(f);
+    $('thumb').src = SLIP; $('thumb').style.display = 'block';
+    $('pick').textContent = '📎 เปลี่ยนรูปสลิป';
+  } catch (e) {
+    SLIP = ''; $('thumb').style.display = 'none';
+    $('err').textContent = 'อ่านรูปไม่ได้ ลองเลือกรูปสลิปใหม่อีกครั้ง';
+  }
+});
+
+/* ---------- ส่งข้อมูล ---------- */
+function parseAmount(v) {
+  const t = String(v || '').replace(/[,\s]/g, '');
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(t) || Number(t) <= 0) return null;
+  return t;
+}
+$('send').addEventListener('click', async () => {
+  const err = $('err'); err.textContent = '';
+  const amt = parseAmount($('amt').value);
+  if (!amt) { err.textContent = ERR.bad_amount; return; }
+  if (!SLIP) { err.textContent = 'กรุณาแนบสลิปการโอน'; return; }
+  if (!confirm('ยืนยันส่งข้อมูลซอง จำนวน ' + Number(amt).toLocaleString('th-TH') + ' บาท ?')) return;
+  const btn = $('send'); btn.disabled = true; btn.textContent = 'กำลังส่ง…';
+  try {
+    const r = await api('gift_add', { amount: amt, slip: SLIP.split(',')[1] });
+    if (!r.ok) {
+      if (r.error === 'not_registered') { location.replace('/wedding-liff/seat/?next=gift'); return; }
+      err.textContent = ERR[r.error] || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
+      return;
+    }
+    $('okbox').textContent = 'ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ 💌 (' + Number(amt).toLocaleString('th-TH') + ' บาท)';
+    $('okbox').style.display = 'block';
+    $('amt').value = ''; SLIP = ''; $('file').value = ''; $('thumb').style.display = 'none'; $('pick').textContent = '📎 แนบสลิปการโอน';
+    window.scrollTo(0, 0);
+    loadHistory();
+  } catch (e) {
+    if (e.message !== 'auth') err.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง';
+  } finally {
+    btn.disabled = false; btn.textContent = 'ส่งข้อมูลซอง';
+  }
+});
+
+/* ---------- รายการที่ส่งแล้ว ---------- */
+const STATUS = { pending: 'รอตรวจสอบ', confirmed: 'ได้รับแล้ว' };
+async function loadHistory() {
+  try {
+    const r = await api('gift_list');
+    if (!r.ok || !r.items || !r.items.length) return;
+    const box = $('hist'); box.replaceChildren();
+    r.items.forEach((it) => {
+      const row = document.createElement('div'); row.className = 'row';
+      const left = document.createElement('div');
+      left.textContent = Number(it.amount).toLocaleString('th-TH') + ' บาท';
+      const sm = document.createElement('small'); sm.textContent = String(it.created_at || ''); left.appendChild(sm);
+      const st = document.createElement('span'); st.className = 'st'; st.textContent = STATUS[it.status] || 'รอตรวจสอบ';
+      row.append(left, st); box.appendChild(row);
+    });
+    $('histcard').style.display = 'block';
+  } catch (e) {}
+}
+loadHistory();
+</script>
 </body>
 </html>
