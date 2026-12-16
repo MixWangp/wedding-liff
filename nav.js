@@ -1,15 +1,14 @@
-/* แถบบนสุดของทุกหน้า: ซ้าย "‹ กลับ" ขวา "✕ ปิด"
+/* ปุ่ม "‹ กลับ" ลอยมุมซ้ายบนของทุกหน้า (ไม่มีปุ่มปิด ใช้ X ของไลน์ที่มุมขวาบนแทน)
    หน้าไหนมีหลายขั้นตอน ให้กำหนด window.NAV_BACK = function () { ...; return true; } (คืน true = จัดการย้อนเองแล้ว)
-   ถ้าไม่กำหนด/คืนค่าอื่น ปุ่มกลับจะทำงานเหมือนปุ่มปิด */
+   ถ้าไม่กำหนด/คืนค่าอื่น จะปิดหน้ากลับไปแชตไลน์ (ถ้าเปิดนอกไลน์จะย้อนหน้าเดิม) */
 (function () {
   var st = document.createElement('style');
   st.textContent =
-    '#navbar{position:fixed;top:0;left:0;right:0;height:52px;z-index:9999;display:flex;align-items:center;justify-content:space-between;padding:0 8px;background:rgba(250,246,241,.96);border-bottom:1px solid #eadfd3;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}' +
-    '#navbar button{font:inherit;font-size:16px;font-weight:700;border:0;border-radius:12px;min-height:44px;min-width:44px;padding:0 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
-    '#navbar .nb-back{background:transparent;color:#8a6a4d}' +
-    '#navbar .nb-close{background:#b08968;color:#fff}' +
-    '#navbar button:active{opacity:.7}' +
-    'body{padding-top:52px!important}';
+    '#navback{position:fixed;top:10px;left:10px;z-index:9999;height:38px;padding:0 16px 0 12px;display:flex;align-items:center;gap:2px;' +
+    'font:inherit;font-size:15px;font-weight:700;color:#8a6a2e;background:rgba(253,251,247,.93);border:1px solid #eee4d2;border-radius:999px;' +
+    'box-shadow:0 2px 10px rgba(120,90,30,.14);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '#navback:active{opacity:.7}' +
+    'body{padding-top:56px!important}';
   document.head.appendChild(st);
 
   function closeIt() {
@@ -19,17 +18,12 @@
     if (history.length > 1) { history.back(); return; }
     window.close();
   }
-  var bar = document.createElement('div');
-  bar.id = 'navbar';
   var b = document.createElement('button');
-  b.className = 'nb-back'; b.type = 'button'; b.textContent = '‹ กลับ';
+  b.id = 'navback'; b.type = 'button'; b.setAttribute('aria-label', 'กลับ');
+  b.innerHTML = '<span style="font-size:20px;line-height:1;margin-top:-2px">‹</span> กลับ';
   b.addEventListener('click', function () {
     try { if (typeof window.NAV_BACK === 'function' && window.NAV_BACK() === true) return; } catch (e) {}
     closeIt();
   });
-  var c = document.createElement('button');
-  c.className = 'nb-close'; c.type = 'button'; c.textContent = '✕ ปิด';
-  c.addEventListener('click', closeIt);
-  bar.appendChild(b); bar.appendChild(c);
-  document.body.insertBefore(bar, document.body.firstChild);
+  document.body.insertBefore(b, document.body.firstChild);
 })();

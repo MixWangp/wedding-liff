@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ใส่ซอง</title>
 <style>
-  :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --kb:#138f2d; --kb-bg:#e6f5ea; --err:#c0392b; }
+  :root { --ink:#2f2a26; --muted:#8c8173; --accent:#b8924a; --bg:#fdfbf7; --card:#fff; --line:#eee4d2; --kb:#b8924a; --kb-bg:#f8efdc; --err:#c0392b; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
   main { max-width: 480px; margin: 0 auto; padding: 20px 16px 48px; }
@@ -19,16 +19,16 @@
   .lbl { color:var(--muted); font-size:14px; margin-top:10px; }
   .val { font-size:17px; font-weight:700; margin-top:2px; }
   .acct { font-size:28px; font-weight:800; letter-spacing:1px; color:var(--kb); margin-top:2px; }
-  .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:#138f2d; color:#fff; font-weight:800; font-size:17px; box-shadow:0 3px 0 #0b6a1e; }
-  .copy:active { transform:translateY(2px); box-shadow:0 1px 0 #0b6a1e; }
-  .copy.done { background:#1e4fa8; box-shadow:0 3px 0 #153a7d; }
+  .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:#c9753d; color:#fff; font-weight:800; font-size:17px; box-shadow:0 3px 0 #9c5226; }
+  .copy:active { transform:translateY(2px); box-shadow:0 1px 0 #9c5226; }
+  .copy.done { background:#8a6a2e; box-shadow:0 3px 0 #6b511f; }
   .qrbox { text-align:center; }
   .qr { width:100%; max-width:320px; border-radius:12px; border:1px solid var(--line); display:block; margin:10px auto 0; }
   .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
   h2 { font-size:18px; margin:0 0 10px; }
   .inp { width:100%; font: inherit; font-size:22px; font-weight:700; padding:12px 14px; border:2px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); }
   .inp:focus { outline:none; border-color:var(--accent); }
-  .pick { margin-top:14px; width:100%; padding:13px 0; border-radius:12px; background:#f3eee8; color:var(--accent); font-weight:700; font-size:16px; border:2px dashed var(--accent); }
+  .pick { margin-top:14px; width:100%; padding:13px 0; border-radius:12px; background:#f7f0e2; color:var(--accent); font-weight:700; font-size:16px; border:2px dashed var(--accent); }
   .thumb { display:none; max-width:100%; max-height:260px; margin:12px auto 0; border-radius:10px; border:1px solid var(--line); }
   .send { margin-top:16px; width:100%; padding:14px 0; border-radius:14px; background:var(--accent); color:#fff; font-weight:800; font-size:18px; }
   .send:disabled { opacity:.55; }
@@ -37,7 +37,7 @@
   .row { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:15px; }
   .row:last-child { border-bottom:0; }
   .row small { color:var(--muted); display:block; }
-  .st { font-size:13px; padding:2px 10px; border-radius:999px; background:#f3eee8; color:var(--accent); white-space:nowrap; align-self:center; }
+  .st { font-size:13px; padding:2px 10px; border-radius:999px; background:#f7f0e2; color:var(--accent); white-space:nowrap; align-self:center; }
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="gift"></script>
