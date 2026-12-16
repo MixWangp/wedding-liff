@@ -18,7 +18,7 @@
   .note { font-size: 14px; color: var(--muted); margin-top: 6px; }
   .step { font-size: 14px; color: var(--muted); margin: 0 0 8px; }
   .row { display: flex; gap: 8px; margin-bottom: 16px; }
-  input[type=search] { width: 100%; padding: 12px 14px; font-size: 17px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  input[type=search], input[type=text] { width: 100%; padding: 12px 14px; font-size: 17px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   input[type=search]:disabled { background: #f3eee8; }
   button { width: 100%; padding: 12px; font-size: 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; margin-top: 10px; }
   button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
@@ -97,6 +97,8 @@ function errText(code) {
     rate_limit: 'ทำรายการบ่อยเกินไป รอสักครู่แล้วลองใหม่',
     already_registered: 'บัญชีนี้ยืนยันตัวตนไว้แล้ว ถ้าเลือกผิดให้กด "ไม่ใช่ฉัน" ก่อน',
     guest_not_found: 'ไม่พบชื่อนี้ ลองค้นหาใหม่',
+    bad_nickname: 'ชื่อเล่นต้องเป็นภาษาไทย ยาว 1-20 ตัวอักษร',
+    not_registered: 'ยังไม่ได้ลงทะเบียน',
   })[code] || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
 }
 
@@ -128,6 +130,13 @@ window.addEventListener('pagehide', flush);
 /* ---------- pieces ---------- */
 
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '').replace(/[่-๎]/g, ''); // ตัดช่องว่างและวรรณยุกต์ ให้พิมพ์คลาดเคลื่อนเล็กน้อยก็ยังเจอ
+
+// ชื่อเล่นต้องเป็นภาษาไทยเท่านั้น (ตัวอักษรไทย + เว้นวรรค 1-20 ตัว)
+function thaiOk(v) {
+  const t = String(v || '').replace(/\s+/g, ' ').trim();
+  return t.length >= 1 && t.length <= 20 && /^[\u0E00-\u0E7F ]+$/.test(t) && /[\u0E01-\u0E2E]/.test(t);
+}
+const cleanNick = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 
 // คำนำหน้าที่แขกมักไม่พิมพ์ (ลุง ป้า พี่ ฯลฯ) ตัดออกเพื่อให้พิมพ์ชื่อเล่นเฉยๆ ก็เจอ
 const PREFIXES = ['อากง', 'อาม่า', 'คุณ', 'ลุง', 'ป้า', 'น้า', 'น้อง', 'พี่', 'เจ๊', 'เฮีย', 'โกว', 'ยาย', 'ปู่', 'ย่า', 'แฟน', 'ลูก', 'แม่', 'พ่อ', 'อา', 'ตา'];
@@ -188,7 +197,7 @@ function displayName(g) { return g.k ? g.n + ' (' + g.k + ')' : g.n; }
 
 // ช่องค้นหา: เลือกฝั่ง (ไม่เลือก = ทั้งสองฝั่ง) + พิมพ์แล้วขึ้นผลทันที ค้นในเครื่อง
 // action = { label, onClick(g) } ถ้าต้องการปุ่มใต้ผลลัพธ์แต่ละใบ
-function buildSearch(placeholder, emptyHint, action) {
+function buildSearch(placeholder, emptyHint, action, thaiOnly) {
   let side = '';
   let lastCount = 0;
   let logTimer = null;
@@ -209,6 +218,7 @@ function buildSearch(placeholder, emptyHint, action) {
   function run() {
     const q = norm(input.value);
     if (!q) return out.replaceChildren(msg(emptyHint));
+    if (thaiOnly && !thaiOk(input.value)) return out.replaceChildren(msg('กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทยเท่านั้น', true));
     const qc = core(q);
     const exact = [], near = [];
     LIST.forEach((g) => {
@@ -234,7 +244,7 @@ function buildSearch(placeholder, emptyHint, action) {
           ),
           tableBox(g.t)
         ),
-        action ? h('button', { onclick: () => action.onClick(g) }, action.label) : ''
+        action ? h('button', { onclick: () => action.onClick(g, cleanNick(input.value)) }, action.label) : ''
       );
     });
     if (hits.length > RESULT_LIMIT) nodes.push(msg('แสดง ' + RESULT_LIMIT + ' รายการแรก พิมพ์ชื่อเพิ่มเพื่อให้แคบลง'));
@@ -264,25 +274,56 @@ function buildSearch(placeholder, emptyHint, action) {
 
 /* ---------- views ---------- */
 
-// ครั้งแรก: ให้พิมพ์ชื่อตัวเองเพื่อยืนยันตัวตน
+// ครั้งแรก: พิมพ์ชื่อเล่น (ไทยเท่านั้น) → เห็นโต๊ะ → กด "ใช่ ฉันเอง" เพื่อยืนยันกลุ่ม/ครอบครัว
 function renderRegister() {
-  title.textContent = 'ยืนยันตัวตน';
+  title.textContent = 'ลงทะเบียน';
   show(
-    h('p', { class: 'sub' }, 'พิมพ์ชื่อของคุณ แล้วกด "ใช่ ฉันเอง" เพื่อดูโต๊ะของคุณ'),
-    buildSearch('พิมพ์ชื่อหรือชื่อเล่นของคุณ', 'พิมพ์ชื่อของคุณเพื่อค้นหา', {
+    h('p', { class: 'sub' }, 'พิมพ์ชื่อเล่นของคุณ (ภาษาไทย) ระบบจะแสดงโต๊ะให้ แล้วกด "ใช่ ฉันเอง" เพื่อยืนยันกลุ่มหรือครอบครัวของคุณ'),
+    buildSearch('พิมพ์ชื่อเล่นของคุณ เป็นภาษาไทย', 'พิมพ์ชื่อเล่นของคุณเพื่อค้นหา', {
       label: 'ใช่ ฉันเอง',
       onClick: register,
-    })
+    }, true)
   );
 }
 
 // หน้าหลัก: โต๊ะของฉันด้านบน ด้านล่างค้นหาคนอื่นได้
-function renderHome(me) {
+function renderHome(me, note) {
   title.textContent = 'โต๊ะของคุณ';
   const mates = me.card_members.map((m) =>
     h('div', { class: 'mate' }, h('span', {}, m.n), h('span', {}, hasTable(m.t) ? 'โต๊ะ ' + m.t : 'ยังไม่จัดโต๊ะ'))
   );
+  const nickBox = h('div', { style: 'text-align:center' });
+  showNickView();
+
+  function showNickView() {
+    nickBox.replaceChildren(
+      h('p', { class: 'grey' }, 'ชื่อเล่น: ' + (me.nickname || '-')),
+      h('button', { class: 'link', onclick: showNickEdit }, 'แก้ชื่อเล่น')
+    );
+  }
+  function showNickEdit() {
+    track('edit_start', '');
+    const input = h('input', { type: 'text', value: me.nickname || '', placeholder: 'ชื่อเล่น (ภาษาไทย)', autocomplete: 'off', maxlength: '20' });
+    const err = h('p', { class: 'msg err', style: 'padding:6px 0' });
+    const ok = h('button', {
+      onclick: async () => {
+        if (!thaiOk(input.value)) { err.textContent = 'กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทย 1-20 ตัวอักษร'; return; }
+        ok.disabled = true; err.textContent = 'กำลังบันทึก…';
+        try {
+          const r = await api('rename', { nickname: cleanNick(input.value) });
+          if (!r.ok) { err.textContent = errText(r.error); ok.disabled = false; return; }
+          const g = LIST.filter((x) => x.id === r.me.guest_id)[0];
+          if (g) g.k = r.me.nickname;
+          renderHome(r.me, 'บันทึกชื่อเล่นแล้ว');
+        } catch (e) { if (e.message !== 'auth') { err.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; ok.disabled = false; } }
+      },
+    }, 'ยืนยันการแก้ชื่อ');
+    nickBox.replaceChildren(input, err, ok, h('button', { class: 'ghost', onclick: showNickView }, 'ยกเลิก'));
+    input.focus();
+  }
+
   show(
+    note ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 10px' }, note) : '',
     h('div', { class: 'card' },
       h('div', { style: 'text-align:center' }, sideTag(me.side)),
       h('div', { class: 'label' }, 'โต๊ะของฉัน'),
@@ -290,6 +331,7 @@ function renderHome(me) {
         ? h('div', { class: 'table-no' }, me.table_no)
         : h('div', { class: 'table-no', style: 'font-size:24px;color:var(--muted)' }, 'ยังไม่จัดโต๊ะ'),
       h('p', { class: 'grey' }, 'ลงทะเบียนเป็น ' + me.name),
+      nickBox,
       mates.length ? h('div', { style: 'margin-top:12px' }, h('p', { class: 'step' }, 'คนในการ์ดเดียวกัน'), mates) : '',
       h('button', { class: 'link', onclick: unregister }, 'ไม่ใช่ฉัน? เลือกชื่อใหม่')
     ),
@@ -298,13 +340,18 @@ function renderHome(me) {
   );
 }
 
-async function register(g) {
-  if (!confirm('ยืนยันว่า "' + displayName(g) + '" คือคุณ?')) return;
+async function register(g, typed) {
+  if (!thaiOk(typed)) { alert('กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทยเท่านั้น'); return; }
+  const mates = g.c ? LIST.filter((x) => x.c === g.c && x.id !== g.id).map((x) => x.n) : [];
+  const text = 'ยืนยันว่าคุณคือ "' + g.n + '"' + (mates.length ? '\n(การ์ด/ครอบครัวเดียวกัน: ' + mates.join(', ') + ')' : '') +
+    '\nและให้บันทึกชื่อเล่นว่า "' + typed + '" ใช่ไหม?';
+  if (!confirm(text)) return;
   show(msg('กำลังบันทึก…'));
   try {
-    const r = await api('register', { guest_id: g.id });
+    const r = await api('register', { guest_id: g.id, nickname: typed });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
-    renderHome(r.me);
+    g.k = r.me.nickname;
+    renderHome(r.me, r.menu === 'ok' ? 'ลงทะเบียนเรียบร้อย เมนูด้านล่างเปลี่ยนเป็นเมนูงานแล้ว' : 'ลงทะเบียนเรียบร้อย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
   }
