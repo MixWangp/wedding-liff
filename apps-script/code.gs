@@ -4,6 +4,7 @@
  * v9: + LINE webhook (เพิ่มเพื่อน → Flex การ์ดต้อนรับ, ข้อความ "โต๊ะของฉัน" → Flex บัตรที่นั่ง)
  * v10 (QA ความเร็ว): ลดเวลาที่ถือ lock / อ่านชีตครั้งเดียวต่อคำขอ / log เข้าคิวแล้ว warm_ เขียนรวด
  *      lock ไม่ว่างเกิน 20 วิ → ตอบ error 'busy' (ไม่ได้บันทึกอะไร หน้าเว็บลองใหม่เองได้) / รองรับ LIFF แยกหน้า (LIFF_PAGE)
+ * v11: ล้างแคชทั้งระบบด้วยเลขเวอร์ชัน (resetAllCaches / resetTestRegistrations / admin_tasks reset_cache, reset_registrations)
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
  *
  * ข้อมูลหลักอยู่ในแท็บ guests (แถวละ 1 คน) คอลัมน์ที่ใช้:
@@ -62,7 +63,7 @@ function doPost(e) {
     switch (req.action) {
       case 'init':
         if (!rateLimit_(user.sub, 'init', 60, 600)) return json_({ ok: false, error: 'rate_limit' });
-        return json_({ ok: true, me: meView_(user.sub), list: directory_() });
+        return json_({ ok: true, me: meView_(user.sub), list: directory_(), ver: cacheVer_() });
       case 'register':
         return json_(register_(user, req.guest_id, req.nickname));
       case 'register_new':
@@ -130,7 +131,7 @@ function verifyIdToken_(idToken) {
 // guest_id ที่บัญชีไลน์นี้ยืนยันตัวตนไว้ ('-' = ยังไม่ได้ยืนยัน) จำไว้ในแคชเพื่อความเร็ว
 function linkedGuestId_(userId) {
   const cache = CacheService.getScriptCache();
-  const key = 'lnk:' + userId;
+  const key = ck_('lnk:' + userId);
   const hit = cache.get(key);
   if (hit) return hit;
   // ข้ามลิงก์ที่ชี้ไปหา guest_id ที่ไม่มีในรายชื่อแล้ว (เช่น เปลี่ยนรหัสแขก G### เป็น I###) ให้ถือว่ายังไม่ลงทะเบียน
@@ -166,11 +167,11 @@ function meView_(userId) {
 // รายชื่อแขกทั้งหมดแบบย่อ ให้มือถือค้นหาเอง (ไม่ส่งเบอร์ ครอบครัว หมายเหตุ ฯลฯ)
 function directory_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('dir');
+  const hit = cache.get(ck_('dir'));
   if (hit) return JSON.parse(hit);
   const list = readGuests_().map(compact_);
   try {
-    cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
+    cache.put(ck_('dir'), JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {}
   return list;
 }
@@ -314,7 +315,7 @@ function register_(user, guestId, nickname) {
 
   let g = directory_().filter((x) => x.id === guestId)[0];
   if (!g) {
-    CacheService.getScriptCache().remove('dir'); // เผื่อเจ้าของงานเพิ่งเพิ่มชื่อในชีต
+    CacheService.getScriptCache().remove(ck_('dir')); // เผื่อเจ้าของงานเพิ่งเพิ่มชื่อในชีต
     g = directory_().filter((x) => x.id === guestId)[0];
   }
   if (!g) return { ok: false, error: 'guest_not_found' };
@@ -345,10 +346,10 @@ function register_(user, guestId, nickname) {
 
   if (out.stale) audit_(user.sub, 'revoke_stale', out.stale + ' link');
   if (!out.ok) {
-    if (out.stale) CacheService.getScriptCache().remove('lnk:' + user.sub);
+    if (out.stale) CacheService.getScriptCache().remove(ck_('lnk:' + user.sub));
     return { ok: false, error: out.error };
   }
-  CacheService.getScriptCache().put('lnk:' + user.sub, guestId, 300); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
+  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), guestId, 300); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
   if (!out.already) {
     audit_(user.sub, 'register', guestId);
     logRows_(user, [['seat', 'register', guestId + ' | ' + nick]]);
@@ -399,11 +400,11 @@ function registerNew_(user, name) {
   try {
     const list = directory_();
     if (!list.some((x) => x.id === out.gid)) list.push(compact_(Object.assign({ display: '', search_key: '', side: '', table_no: '' }, out.rec)));
-    cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
+    cache.put(ck_('dir'), JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {
-    cache.remove('dir');
+    cache.remove(ck_('dir'));
   }
-  cache.put('lnk:' + user.sub, out.gid, 300);
+  cache.put(ck_('lnk:' + user.sub), out.gid, 300);
   audit_(user.sub, 'register_new', out.gid + ' ' + nm);
   logRows_(user, [['seat', 'register_new', out.gid + ' | ' + nm]]);
   return { ok: true, me: meView_(user.sub) };
@@ -417,7 +418,7 @@ function unregister_(user) {
     return { ok: true, n: L.active.length };
   });
   if (!out.ok) return out;
-  CacheService.getScriptCache().put('lnk:' + user.sub, '-', 300);
+  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), '-', 300);
   audit_(user.sub, 'unregister', out.n + ' link');
   logRows_(user, [['seat', 'unregister', '']]);
   return { ok: true };
@@ -1035,7 +1036,7 @@ function now_() {
 // จำกัดจำนวนครั้งต่อผู้ใช้ ภายใน sec วินาที
 function rateLimit_(userId, name, max, sec) {
   const cache = CacheService.getScriptCache();
-  const key = 'rl:' + name + ':' + userId;
+  const key = ck_('rl:' + name + ':' + userId);
   const n = Number(cache.get(key) || 0) + 1;
   cache.put(key, String(n), sec);
   return n <= max;
@@ -1048,6 +1049,69 @@ function json_(obj) {
 }
 
 
+/* ---------- ล้างแคชทั้งระบบ (ไม่ต้องให้แขก block / unblock) ---------- */
+// แคชฝั่งเซิร์ฟเวอร์ (รายชื่อ 'dir', ใครผูกกับแขกคนไหน 'lnk:', ตัวนับ rate limit 'rl:') ใส่เลขเวอร์ชันนำหน้าชื่อ key
+// เปลี่ยนเลขเวอร์ชัน = key เก่าทั้งหมดไม่ถูกอ่านอีก (CacheService ไม่มีคำสั่งล้างทั้งหมด จึงใช้วิธีนี้)
+// หน้าเว็บได้เลขนี้ไปกับ init ถ้าไม่ตรงกับที่จำไว้ในเครื่อง จะล้างข้อมูลในเครื่องแล้วโหลดใหม่เอง
+// วิธีใช้: รัน resetAllCaches หรือ resetTestRegistrations จาก editor
+//         หรือเพิ่มแถวในแท็บ admin_tasks: action = reset_cache / reset_registrations, status = pending (ทำให้ภายใน 5 นาที)
+// แคชผลตรวจ token ('tok:') ไม่ต้องล้าง เพราะเป็นแค่การยืนยันว่าใครเป็นใคร
+let CACHE_VER_ = '';
+function cacheVer_() {
+  if (CACHE_VER_) return CACHE_VER_;
+  const cache = CacheService.getScriptCache();
+  let v = cache.get('cver');
+  if (!v) {
+    v = props_().getProperty('CACHE_VER') || '1';
+    cache.put('cver', v, 21600);
+  }
+  CACHE_VER_ = v;
+  return v;
+}
+
+function ck_(key) {
+  return 'v' + cacheVer_() + ':' + key;
+}
+
+// ล้างแคชทั้งหมด (ข้อมูลในชีตไม่เปลี่ยน) แขกทุกคนจะได้ข้อมูลล่าสุดตอนเปิดหน้าครั้งถัดไป
+function resetAllCaches() {
+  const p = props_();
+  const v = String(Number(p.getProperty('CACHE_VER') || '1') + 1);
+  p.setProperty('CACHE_VER', v);
+  CacheService.getScriptCache().put('cver', v, 21600);
+  CACHE_VER_ = v;
+  try { directory_(); } catch (e) {} // อุ่นรายชื่อเข้าแคชใหม่เลย แขกคนแรกไม่ต้องรอ
+  audit_('-', 'reset_cache', 'v' + v);
+  Logger.log('ล้างแคชแล้ว CACHE_VER = ' + v);
+  return v;
+}
+
+// ยกเลิกการลงทะเบียนทุกคน (line_links ที่ active → revoked) แล้วล้างแคช
+// ไม่ลบแถว ไม่แตะ wishes / gifts / uploads / guests ถ้ากดผิดแก้ status กลับเป็น active ได้
+function resetTestRegistrations() {
+  const n = withLock_(() => {
+    const sh = sheet_('line_links');
+    const last = sh.getLastRow();
+    if (last < 2) return 0;
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const iStatus = head.indexOf('status');
+    if (iStatus < 0) throw new Error('line_links ไม่มีคอลัมน์ status');
+    const rg = sh.getRange(2, iStatus + 1, last - 1, 1);
+    let c = 0;
+    const vals = rg.getValues().map((r) => {
+      if (r[0] === 'active') { c++; return ['revoked']; }
+      return [r[0]];
+    });
+    rg.setValues(vals);
+    return c;
+  });
+  if (typeof n !== 'number') throw new Error('ระบบไม่ว่าง ลองใหม่อีกครั้ง');
+  const v = resetAllCaches();
+  audit_('-', 'reset_registrations', n + ' link');
+  Logger.log('ยกเลิกการลงทะเบียน ' + n + ' รายการ และล้างแคชแล้ว (v' + v + ')');
+  return n;
+}
+
 /* ---------- ทำให้เร็ว: อุ่นเครื่อง ---------- */
 
 // ถูกเรียกโดย trigger ทุก 5 นาที: ทำให้เซิร์ฟเวอร์ไม่ "หลับ" และรายชื่ออยู่ในแคชเสมอ
@@ -1059,7 +1123,7 @@ function warm_() {
   const cache = CacheService.getScriptCache();
   const list = readGuests_().map(compact_);
   try {
-    cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
+    cache.put(ck_('dir'), JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {}
   try {
     runAdminTasks_();
@@ -1118,6 +1182,9 @@ function doAdminTask_(action, id) {
     setupRichMenus();
     return 'สร้าง Rich Menu ใหม่แล้ว: ' + props_().getProperty('RICHMENU_MAIN');
   }
+  // reset_cache = ล้างแคชทั้งระบบ / reset_registrations = ยกเลิกการลงทะเบียนทุกคน + ล้างแคช (ไม่ต้องใส่ file_id)
+  if (action === 'reset_cache') return 'ล้างแคชแล้ว เวอร์ชัน ' + resetAllCaches();
+  if (action === 'reset_registrations') return 'ยกเลิกการลงทะเบียน ' + resetTestRegistrations() + ' รายการ และล้างแคชแล้ว';
   if (!id) throw new Error('ไม่มี file_id');
   if (PROTECTED_IDS[id]) throw new Error('เป็นไฟล์/โฟลเดอร์หลักของระบบ ห้ามแตะ');
   let item, isFolder = false;

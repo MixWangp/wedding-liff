@@ -6,7 +6,6 @@
         <script src="/wedding-liff/gate.js" data-page="gift"></script> */
 (function () {
   var WL = window.WL;
-  var CK = 'wl_cache_v1';
   var script = document.currentScript;
   var PAGE = (script && script.getAttribute('data-page')) || '';
   var LIFF_ID = WL.liffId(PAGE);
@@ -39,15 +38,8 @@
   };
 
   function cachedMe() {
-    try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && c.me ? c.me : null; } catch (e) { return null; }
-  }
-  function saveMe(list, me) {
-    try {
-      var c = JSON.parse(localStorage.getItem(CK) || 'null') || {};
-      c.me = me || null;
-      if (list) c.list = list;
-      localStorage.setItem(CK, JSON.stringify(c));
-    } catch (e) {}
+    var c = WL.loadCache();
+    return c && c.me ? c.me : null;
   }
 
   var resolveLiff;
@@ -81,7 +73,7 @@
         if (!passed) showLoader(r && r.error === 'busy' ? WL.BUSY_TEXT : 'เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง');
         return;
       }
-      saveMe(r.list, r.me);
+      WL.saveCache({ list: r.list, me: r.me, ver: r.ver });
       if (!r.me) { toRegister(); return; }
       pass(r.me);
     } catch (e) {

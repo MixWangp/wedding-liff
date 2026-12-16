@@ -394,9 +394,8 @@ async function unregister() {
 
 /* ---------- start ---------- */
 
-const CK = 'wl_cache_v1';
-function loadCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
-function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ list: list, me: me || null })); } catch (e) {} }
+const loadCache = WL.loadCache;
+function saveCache(list, me, ver) { WL.saveCache({ list: list, me: me, ver: ver }); }
 
 (async function main() {
   // 1) มีข้อมูลเก่าในเครื่อง -> แสดงหน้าทันที ไม่ต้องรอเน็ตกับเซิร์ฟเวอร์
@@ -416,9 +415,10 @@ function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ l
     // 2) ดึงข้อมูลล่าสุดเบื้องหลัง
     const r = await api('init');
     if (!r.ok) { if (!shown) show(msg(errText(r.error), true)); return; }
-    const changed = !shown || JSON.stringify(c && c.me) !== JSON.stringify(r.me);
+    // ver ไม่ตรง = เจ้าของงานสั่งล้างแคช → วาดหน้าใหม่ด้วยข้อมูลล่าสุดเสมอ
+    const changed = !shown || (c && r.ver && c.ver !== r.ver) || JSON.stringify(c && c.me) !== JSON.stringify(r.me);
     LIST = r.list;
-    saveCache(r.list, r.me);
+    saveCache(r.list, r.me, r.ver);
     if (r.me && NEXT) { goNext(); return; }
     track('open', r.me ? 'ยืนยันตัวตนแล้ว' : 'ยังไม่ยืนยัน');
     // วาดใหม่เฉพาะกรณีข้อมูลของฉันเปลี่ยน (กันหน้ากระตุกตอนผู้ใช้กำลังพิมพ์ค้นหา)

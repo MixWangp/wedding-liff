@@ -51,6 +51,38 @@
     }
   };
 
+  // ---------- ข้อมูลที่จำไว้ในเครื่อง (รายชื่อ + ฉัน) ใช้ร่วมกันทุกหน้า ----------
+  // ver = เลขเวอร์ชันแคชที่มากับ init ถ้าไม่ตรงกับที่จำไว้ แปลว่าเจ้าของงานสั่งล้างแคช → ล้างข้อมูลเก่าในเครื่องทิ้งก่อน
+  var CK = 'wl_cache_v1';
+  WL.loadCache = function () {
+    try {
+      return JSON.parse(localStorage.getItem(CK) || 'null');
+    } catch (e) {
+      return null;
+    }
+  };
+  WL.clearLocal = function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf('wl_') === 0) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  };
+  // patch = { me, list?, ver? } (ไม่ใส่ list/ver = คงค่าเดิมไว้)
+  WL.saveCache = function (patch) {
+    try {
+      var c = WL.loadCache() || {};
+      if (patch.ver && c.ver !== patch.ver) {
+        WL.clearLocal();
+        c = {};
+      }
+      if (patch.ver) c.ver = patch.ver;
+      if ('me' in patch) c.me = patch.me || null;
+      if (patch.list) c.list = patch.list;
+      localStorage.setItem(CK, JSON.stringify(c));
+    } catch (e) {}
+  };
+
   // ---------- เรียก API ----------
   function sleep(ms) {
     return new Promise(function (r) { setTimeout(r, ms); });
