@@ -125,12 +125,12 @@ function toJpeg(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const s = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight)); // ด้านยาวไม่เกิน 2048 px
       const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
       let q = 0.85, out = c.toDataURL('image/jpeg', q);
-      while (out.length > 6.5e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      while (out.length > 2.8e6 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); } // ไฟล์ไม่เกิน ~2 MB
       resolve(out.split(',')[1]);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
@@ -158,7 +158,7 @@ $('send').addEventListener('click', async () => {
   if (!FILES.length) return;
   const send = $('send'), st = $('st'), bar = $('bar'), fill = $('barfill');
   send.disabled = true; $('pick').disabled = true; bar.style.display = 'block'; fill.style.width = '0';
-  let ok = 0, fail = 0, notReg = false;
+  let ok = 0, fail = 0, notReg = false, full = false;
   for (let i = 0; i < FILES.length; i++) {
     st.className = 'st'; st.textContent = 'กำลังอัปโหลด ' + (i + 1) + ' / ' + FILES.length + ' (อย่าปิดหน้านี้)';
     let done = false;
@@ -168,6 +168,7 @@ $('send').addEventListener('click', async () => {
         const r = await api('photo_add', { photo: b64 });
         if (r.ok) { ok++; done = true; }
         else if (r.error === 'not_registered') { notReg = true; done = true; fail++; }
+        else if (r.error === 'photo_limit') { full = true; done = true; }
         else if (r.error === 'rate_limit' || r.error === 'bad_photo') { fail++; done = true; }
       } catch (e) {
         if (e.message === 'auth') return;
@@ -176,11 +177,13 @@ $('send').addEventListener('click', async () => {
     }
     if (!done) fail++;
     fill.style.width = Math.round(((i + 1) / FILES.length) * 100) + '%';
-    if (notReg) break;
+    if (notReg || full) break;
   }
   if (notReg) { location.replace('/wedding-liff/seat/?next=photo'); return; }
-  st.className = fail ? 'st err' : 'st ok';
-  st.textContent = fail
+  st.className = fail || full ? 'st err' : 'st ok';
+  st.textContent = full
+    ? (ok ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ' : '') + 'คุณอัปโหลดครบ 30 รูปแล้ว ขอบคุณมากค่ะ 💌'
+    : fail
     ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ไม่สำเร็จ ' + fail + ' รูป (เลือกรูปที่ไม่สำเร็จอีกครั้งได้)'
     : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ 💌';
   FILES = []; $('file').value = ''; $('grid').replaceChildren();

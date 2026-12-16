@@ -24,6 +24,8 @@ const PHOTOGRAPHER_FOLDER_ID = '1zFa3FefR0XhaXySlLqqIXdUkLZ_O4Rci'; // 02_photog
 const PHOTO_MAX_BYTES = 6 * 1024 * 1024; // รูปแขกไม่เกิน 6 MB ต่อรูป (หน้าเว็บย่อให้อยู่แล้ว)
 const GIFT_MAX_BYTES = 3 * 1024 * 1024; // สลิปไม่เกิน 3 MB (หน้าเว็บย่อรูปให้อยู่แล้ว)
 const GIFT_MAX_AMOUNT = 10000000;
+const PHOTO_LIMIT_PER_USER = 30; // รูปที่แขก 1 บัญชีไลน์อัปโหลดได้ทั้งหมด
+const QR_STATUS = { found: 1, not_found: 1, not_slip: 1 }; // ผลอ่าน QR สลิปจากหน้า gift
 const TOKEN_CACHE_SEC = 600; // จำผลตรวจ ID token ไว้ไม่เกินเวลานี้ (ไม่เกินอายุ token)
 
 /* ---------- entry points ---------- */
@@ -121,8 +123,11 @@ function linkedGuestId_(userId) {
   const key = 'lnk:' + userId;
   const hit = cache.get(key);
   if (hit) return hit;
+  // ข้ามลิงก์ที่ชี้ไปหา guest_id ที่ไม่มีในรายชื่อแล้ว (เช่น เปลี่ยนรหัสแขก G### เป็น I###) ให้ถือว่ายังไม่ลงทะเบียน
+  const ids = {};
+  directory_().forEach((g) => { ids[g.id] = 1; });
   const link = readTable_('line_links').filter(
-    (l) => l.line_user_id === userId && l.status === 'active'
+    (l) => l.line_user_id === userId && l.status === 'active' && ids[String(l.guest_id)]
   )[0];
   const gid = link ? String(link.guest_id) : '-';
   cache.put(key, gid, 300);
@@ -217,6 +222,7 @@ function register_(user, guestId, nickname) {
     const g = readTable_('guests').filter((x) => String(x.guest_id) === guestId)[0];
     if (!g) return { ok: false, error: 'guest_not_found' };
 
+    revokeStaleLinks_(user.sub);
     const active = readTable_('line_links').filter(
       (l) => l.line_user_id === user.sub && l.status === 'active'
     );
@@ -246,6 +252,31 @@ function register_(user, guestId, nickname) {
   return { ok: true, me: me };
 }
 
+// ลิงก์ active ของบัญชีนี้ที่ชี้ไปหา guest_id ที่ไม่มีในรายชื่อแล้ว → เปลี่ยนสถานะเป็น stale (แถวยังอยู่เป็น log)
+// ทำให้ลงทะเบียนใหม่ได้ ไม่ติด "ยืนยันตัวตนไว้แล้ว" (เรียกภายใน lock ของผู้เรียกเท่านั้น)
+function revokeStaleLinks_(userId) {
+  const ids = {};
+  readTable_('guests').forEach((g) => { ids[String(g.guest_id)] = 1; });
+  const sh = sheet_('line_links');
+  const values = sh.getDataRange().getValues();
+  const head = values[0].map(String);
+  const iUser = head.indexOf('line_user_id');
+  const iGid = head.indexOf('guest_id');
+  const iStatus = head.indexOf('status');
+  let n = 0;
+  for (let r = 1; r < values.length; r++) {
+    if (values[r][iUser] === userId && values[r][iStatus] === 'active' && !ids[String(values[r][iGid])]) {
+      sh.getRange(r + 1, iStatus + 1).setValue('stale');
+      n++;
+    }
+  }
+  if (n) {
+    audit_(userId, 'revoke_stale', n + ' link');
+    CacheService.getScriptCache().remove('lnk:' + userId);
+  }
+  return n;
+}
+
 // แขกหาชื่อตัวเองไม่เจอ → เพิ่มชื่อที่พิมพ์เข้า guests (source = self_added) แล้วผูกกับบัญชีไลน์นี้เลย
 // ให้ใช้งานหน้าอื่นได้ ส่วนโต๊ะให้แขกติดต่อโต๊ะดูแล และเจ้าของงานค่อยตรวจสอบทีหลังว่าเป็นใคร
 function registerNew_(user, name) {
@@ -256,6 +287,7 @@ function registerNew_(user, name) {
   lock.waitLock(15000);
   let gid;
   try {
+    revokeStaleLinks_(user.sub);
     const active = readTable_('line_links').filter((l) => l.line_user_id === user.sub && l.status === 'active');
     if (active.length) return { ok: false, error: 'already_registered' };
     let n = 0;
@@ -646,12 +678,20 @@ function giftAdd_(user, req) {
   if (amount === null) return { ok: false, error: 'bad_amount' };
   const bytes = decodeSlip_(req.slip);
   if (!bytes) return { ok: false, error: 'bad_slip' };
+  // เลขอ้างอิงจาก QR บนสลิป (หน้าเว็บอ่านให้) ใช้กันส่งสลิปใบเดิมซ้ำ
+  const slipRef = String(req.slip_ref || '').replace(/[^\x21-\x7E]/g, '').slice(0, 300);
+  const qrStatus = QR_STATUS[req.qr_status] ? String(req.qr_status) : (slipRef ? 'found' : 'not_found');
+  if (slipRef && slipUsed_(slipRef)) {
+    audit_(user.sub, 'gift_duplicate', slipRef.slice(0, 60));
+    return { ok: false, error: 'duplicate_slip' };
+  }
   const g = directory_().filter((x) => x.id === gid)[0];
   const giftId = 'GF' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(100 + Math.random() * 900);
-  const file = DriveApp.getFolderById(SLIP_FOLDER_ID).createFile(Utilities.newBlob(bytes, 'image/jpeg', giftId + '.jpg'));
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (slipRef && slipUsed_(slipRef)) return { ok: false, error: 'duplicate_slip' }; // เช็กซ้ำอีกครั้งตอนถือ lock
+    const file = DriveApp.getFolderById(SLIP_FOLDER_ID).createFile(Utilities.newBlob(bytes, 'image/jpeg', giftId + '.jpg'));
     appendRow_('gifts', {
       gift_id: giftId,
       card_no: g ? g.c : '',
@@ -663,13 +703,22 @@ function giftAdd_(user, req) {
       status: 'pending',
       note: '',
       created_at: now_(),
+      slip_ref: slipRef ? "'" + slipRef : '', // ' นำหน้า กันชีตแปลงเลขยาวเป็นตัวเลข
+      qr_status: qrStatus,
     });
   } finally {
     lock.releaseLock();
   }
-  audit_(user.sub, 'gift_add', giftId + ' ' + amount);
+  audit_(user.sub, 'gift_add', giftId + ' ' + amount + ' ' + qrStatus);
   logRows_(user, [['gift', 'gift_add', giftId + ' | ' + amount]]);
   return { ok: true, gift_id: giftId };
+}
+
+// สลิปที่มีเลขอ้างอิงนี้เคยถูกส่งแล้วหรือยัง (ไม่นับรายการที่ถูก rejected)
+function slipUsed_(slipRef) {
+  return readTable_('gifts').some(
+    (r) => String(r.slip_ref || '').replace(/^'/, '') === slipRef && String(r.status) !== 'rejected'
+  );
 }
 
 // รายการที่บัญชีนี้ส่งแล้ว (ใหม่สุดก่อน)
@@ -763,6 +812,8 @@ function photoAdd_(user, req) {
   if (!rateLimit_(user.sub, 'photo', 80, 600)) return { ok: false, error: 'rate_limit' };
   const gid = linkedGuestId_(user.sub);
   if (gid === '-') return { ok: false, error: 'not_registered' };
+  const used = readTable_('uploads').filter((u) => String(u.line_user_id) === user.sub).length;
+  if (used >= PHOTO_LIMIT_PER_USER) return { ok: false, error: 'photo_limit', limit: PHOTO_LIMIT_PER_USER };
   const bytes = decodeJpeg_(req.photo, PHOTO_MAX_BYTES);
   if (!bytes) return { ok: false, error: 'bad_photo' };
   const g = directory_().filter((x) => x.id === gid)[0];
@@ -782,7 +833,7 @@ function photoAdd_(user, req) {
   } finally {
     lock.releaseLock();
   }
-  return { ok: true, upload_id: upId };
+  return { ok: true, upload_id: upId, left: Math.max(0, PHOTO_LIMIT_PER_USER - used - 1) };
 }
 
 // ลิงก์โฟลเดอร์รูปช่างภาพ (ให้เฉพาะแขกที่ลงทะเบียนแล้ว)

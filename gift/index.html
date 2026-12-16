@@ -41,6 +41,11 @@
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="/wedding-liff/gate.js" data-page="gift"></script>
+<script src="/wedding-liff/lib/jsQR.js"></script>
+<style>
+  .qr { font-size:14px; margin-top:8px; line-height:1.5; }
+  .qr.good { color:#1d6b32; } .qr.warn { color:#b26a00; }
+</style>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
@@ -67,6 +72,7 @@
     <button class="pick" id="pick">📎 แนบสลิปการโอน</button>
     <input type="file" id="file" accept="image/*" style="display:none">
     <img class="thumb" id="thumb" alt="สลิป">
+    <div class="qr" id="qr"></div>
     <div class="err" id="err"></div>
     <button class="send" id="send">ส่งข้อมูลซอง</button>
   </div>
@@ -123,7 +129,41 @@ const ERR = {
   bad_slip: 'ไฟล์สลิปไม่ถูกต้อง ลองเลือกรูปใหม่อีกครั้ง',
   rate_limit: 'ส่งบ่อยเกินไป รอสักครู่แล้วลองใหม่',
   not_registered: 'ต้องลงทะเบียนก่อน',
+  duplicate_slip: 'สลิปนี้เคยส่งเข้ามาแล้ว ไม่ต้องส่งซ้ำค่ะ ถ้าโอนเพิ่มอีกรายการ ให้แนบสลิปใบใหม่',
 };
+
+/* ---------- อ่าน QR บนสลิป (ทำบนมือถือ ก่อนย่อรูป) ----------
+   QR มุมสลิปของแอปธนาคารมีเลขอ้างอิงรายการ ใช้กันการส่งสลิปใบเดิมซ้ำ (ไม่มียอดเงินใน QR)
+   ยอดเงินจริงตรวจภายหลังด้วยการเทียบ statement บัญชี
+   ผล: found = เจอ QR สลิป / not_slip = เจอ QR แต่เป็น QR รับเงิน (PromptPay) ไม่ใช่สลิป / not_found = ไม่เจอ */
+let SLIP_REF = '', QR_ST = 'not_found';
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
+    img.src = url;
+  });
+}
+function scanArea(img, sx, sy, sw, sh, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * s)), h = Math.max(1, Math.round(sh * s));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h);
+  const r = window.jsQR ? jsQR(d.data, w, h, { inversionAttempts: 'attemptBoth' }) : null;
+  return r && r.data ? String(r.data).trim() : '';
+}
+function readSlipQR(img) {
+  try {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    // ลองทั้งรูปก่อน แล้วลองครึ่งล่างที่ความละเอียดสูงขึ้น (QR สลิปมักอยู่ด้านล่าง)
+    return scanArea(img, 0, 0, W, H, 1400) || scanArea(img, 0, Math.floor(H / 2), W, Math.ceil(H / 2), 1600) || scanArea(img, 0, 0, W, H, 2400);
+  } catch (e) { return ''; }
+}
+function showQr(cls, text) { const q = $('qr'); q.className = 'qr ' + cls; q.textContent = text; }
 
 /* ---------- แนบสลิป: ย่อรูปเป็น JPEG ก่อนส่ง ---------- */
 let SLIP = ''; // data URL (jpeg)
@@ -148,8 +188,21 @@ function toJpeg(file) {
 $('pick').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => {
   const f = $('file').files[0];
-  $('err').textContent = '';
+  $('err').textContent = ''; showQr('', '');
   if (!f) return;
+  SLIP_REF = ''; QR_ST = 'not_found';
+  try {
+    const raw = readSlipQR(await loadImage(f));
+    if (raw && /^000201/.test(raw)) {
+      QR_ST = 'not_slip';
+      showQr('warn', 'รูปนี้เป็น QR สำหรับรับเงิน ไม่ใช่สลิปการโอน ตรวจว่าเลือกรูปถูกไหม (ถ้าถูกแล้วส่งต่อได้เลย)');
+    } else if (raw) {
+      SLIP_REF = raw.slice(0, 300); QR_ST = 'found';
+      showQr('good', 'พบสลิปธนาคาร ✓');
+    } else {
+      showQr('warn', 'ไม่พบ QR ของสลิป ตรวจว่าเลือกรูปสลิปถูกไหม (ถ้าถูกแล้วส่งต่อได้เลย)');
+    }
+  } catch (e) {}
   try {
     SLIP = await toJpeg(f);
     $('thumb').src = SLIP; $('thumb').style.display = 'block';
@@ -174,7 +227,7 @@ $('send').addEventListener('click', async () => {
   if (!confirm('ยืนยันส่งข้อมูลซอง จำนวน ' + Number(amt).toLocaleString('th-TH') + ' บาท ?')) return;
   const btn = $('send'); btn.disabled = true; btn.textContent = 'กำลังส่ง…';
   try {
-    const r = await api('gift_add', { amount: amt, slip: SLIP.split(',')[1] });
+    const r = await api('gift_add', { amount: amt, slip: SLIP.split(',')[1], slip_ref: SLIP_REF, qr_status: QR_ST });
     if (!r.ok) {
       if (r.error === 'not_registered') { location.replace('/wedding-liff/seat/?next=gift'); return; }
       err.textContent = ERR[r.error] || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
@@ -182,7 +235,8 @@ $('send').addEventListener('click', async () => {
     }
     $('okbox').textContent = 'ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ 💌 (' + Number(amt).toLocaleString('th-TH') + ' บาท)';
     $('okbox').style.display = 'block';
-    $('amt').value = ''; SLIP = ''; $('file').value = ''; $('thumb').style.display = 'none'; $('pick').textContent = '📎 แนบสลิปการโอน';
+    $('amt').value = ''; SLIP = ''; SLIP_REF = ''; QR_ST = 'not_found'; showQr('', '');
+    $('file').value = ''; $('thumb').style.display = 'none'; $('pick').textContent = '📎 แนบสลิปการโอน';
     window.scrollTo(0, 0);
     loadHistory();
   } catch (e) {
@@ -193,7 +247,7 @@ $('send').addEventListener('click', async () => {
 });
 
 /* ---------- รายการที่ส่งแล้ว ---------- */
-const STATUS = { pending: 'รอตรวจสอบ', confirmed: 'ได้รับแล้ว' };
+const STATUS = { pending: 'รอตรวจสอบ', confirmed: 'ได้รับแล้ว', rejected: 'ตรวจสอบไม่พบ' };
 async function loadHistory() {
   try {
     const r = await api('gift_list');
