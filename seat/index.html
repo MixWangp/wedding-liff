@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ค้นหาโต๊ะ</title>
+<title>ลงทะเบียน</title>
 <style>
   :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --bride:#d6578a; --bride-bg:#fde8f0; --groom:#2f6fb5; --groom-bg:#e3eefa; }
   * { box-sizing: border-box; }
@@ -46,11 +46,13 @@
   .msg { text-align: center; color: var(--muted); padding: 12px 0; }
   .err { color: #b3402f; }
 </style>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
 <main>
-  <h1>ค้นหาโต๊ะของคุณ</h1>
+  <h1>ลงทะเบียน</h1>
   <div id="app"><p class="msg">กำลังโหลด…</p></div>
 </main>
 
@@ -77,7 +79,9 @@ function h(tag, props, ...kids) {
 function show(...nodes) { app.replaceChildren(...nodes); }
 function msg(text, isErr) { return h('p', { class: 'msg' + (isErr ? ' err' : '') }, text); }
 
+let READY; const readyP = new Promise((r) => { READY = r; });
 async function api(action, data) {
+  await readyP;
   const res = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // text/plain เพื่อไม่ให้เกิด CORS preflight
@@ -288,7 +292,7 @@ function renderRegister() {
 
 // หน้าหลัก: โต๊ะของฉันด้านบน ด้านล่างค้นหาคนอื่นได้
 function renderHome(me, note) {
-  title.textContent = 'โต๊ะของคุณ';
+  title.textContent = 'โต๊ะของฉัน';
   const mates = me.card_members.map((m) =>
     h('div', { class: 'mate' }, h('span', {}, m.n), h('span', {}, hasTable(m.t) ? 'โต๊ะ ' + m.t : 'ยังไม่จัดโต๊ะ'))
   );
@@ -314,6 +318,7 @@ function renderHome(me, note) {
           if (!r.ok) { err.textContent = errText(r.error); ok.disabled = false; return; }
           const g = LIST.filter((x) => x.id === r.me.guest_id)[0];
           if (g) g.k = r.me.nickname;
+          saveCache(LIST, r.me);
           renderHome(r.me, 'บันทึกชื่อเล่นแล้ว');
         } catch (e) { if (e.message !== 'auth') { err.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; ok.disabled = false; } }
       },
@@ -351,6 +356,7 @@ async function register(g, typed) {
     const r = await api('register', { guest_id: g.id, nickname: typed });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     g.k = r.me.nickname;
+    saveCache(LIST, r.me);
     renderHome(r.me, r.menu === 'ok' ? 'ลงทะเบียนเรียบร้อย เมนูด้านล่างเปลี่ยนเป็นเมนูงานแล้ว' : 'ลงทะเบียนเรียบร้อย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -362,23 +368,41 @@ async function unregister() {
   show(msg('กำลังบันทึก…'));
   try {
     await api('unregister');
+    saveCache(LIST, null);
   } catch (e) { if (e.message === 'auth') return; }
   renderRegister();
 }
 
 /* ---------- start ---------- */
 
+const CK = 'wl_cache_v1';
+function loadCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
+function saveCache(list, me) { try { localStorage.setItem(CK, JSON.stringify({ list: list, me: me || null })); } catch (e) {} }
+
 (async function main() {
+  // 1) มีข้อมูลเก่าในเครื่อง -> แสดงหน้าทันที ไม่ต้องรอเน็ตกับเซิร์ฟเวอร์
+  const c = loadCache();
+  let shown = false;
+  if (c && Array.isArray(c.list) && c.list.length) {
+    LIST = c.list;
+    if (c.me) renderHome(c.me); else renderRegister();
+    shown = true;
+  }
   try {
     await liff.init({ liffId: LIFF_ID });
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    READY();
+    // 2) ดึงข้อมูลล่าสุดเบื้องหลัง
     const r = await api('init');
-    if (!r.ok) return show(msg(errText(r.error), true));
+    if (!r.ok) { if (!shown) show(msg(errText(r.error), true)); return; }
+    const changed = !shown || JSON.stringify(c && c.me) !== JSON.stringify(r.me);
     LIST = r.list;
+    saveCache(r.list, r.me);
     track('open', r.me ? 'ยืนยันตัวตนแล้ว' : 'ยังไม่ยืนยัน');
-    if (r.me) renderHome(r.me); else renderRegister();
+    // วาดใหม่เฉพาะกรณีข้อมูลของฉันเปลี่ยน (กันหน้ากระตุกตอนผู้ใช้กำลังพิมพ์ค้นหา)
+    if (changed) { if (r.me) renderHome(r.me); else renderRegister(); }
   } catch (e) {
-    if (e.message !== 'auth') show(msg('เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง', true));
+    if (e.message !== 'auth' && !shown) show(msg('เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง', true));
   }
 })();
 </script>
