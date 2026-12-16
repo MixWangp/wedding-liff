@@ -1,1 +1,23 @@
-<!doctype html><meta charset="utf-8"><h1>Hello wedding</h1>
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wedding</title>
+</head>
+<body>
+<p>กำลังเปิด...</p>
+<script>
+(function () {
+  var s = new URLSearchParams(location.search).get('liff.state') || '';
+  var m = s.match(/^\/(seat|info|photo|wish|gift|map)(\/|\?|$)/);
+  if (m) {
+    var q = s.indexOf('?') > -1 ? s.slice(s.indexOf('?')) : '';
+    location.replace('/wedding-liff/' + m[1] + '/' + q);
+  } else {
+    document.body.textContent = 'Wedding';
+  }
+})();
+</script>
+</body>
+</html>
