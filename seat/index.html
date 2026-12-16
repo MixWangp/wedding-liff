@@ -44,6 +44,7 @@
   button.link { background: transparent; color: var(--muted); text-decoration: underline; margin-top: 8px; font-size: 14px; }
   .near { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f1f1f1; color: var(--muted); margin: 0 0 4px 6px; }
   .msg { text-align: center; color: var(--muted); padding: 12px 0; }
+  .hello { text-align:center; font-weight:700; font-size:18px; margin:6px 0 4px; color:var(--ink); }
   .nf { text-align: center; }
   .nf-t { font-weight: 700; margin: 4px 0 6px; }
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
@@ -179,9 +180,11 @@ function approx(text, pat) {
 // คืน { score } ถ้าเจอ: 0 = ตรงทั้งชื่อ, 1 = ตรงเมื่อตัดคำนำหน้า, 2+ = ใกล้เคียง (ยิ่งมากยิ่งห่าง)
 function matchGuest(g, qf, qc) {
   if (!g._f) {
-    const al = String(g.a || '').split(/[,，/;\n]+/).map((x) => norm(x)).filter(Boolean); // คำสะกดอื่นที่เจ้าของงานใส่ไว้ในคอลัมน์ aliases
-    g._f = norm(g.n + g.k) + ' ' + al.join(' ');
-    g._c = [core(norm(g.n)), g.k ? core(norm(g.k)) : ''].concat(al.map(core));
+    // ชื่อที่ใช้เรียก (n) + ชื่อจริง (f) + คำค้นหาเพิ่มจากคอลัมน์ search_key (a)
+    const kw = String(g.a || '').split(/[,，;\n]+/).map((x) => norm(x)).filter(Boolean);
+    const names = [g.n, g.f].filter(Boolean).map((x) => norm(x));
+    g._f = names.join(' ') + ' ' + kw.join(' ');
+    g._c = names.concat(kw).map(core);
   }
   if (g._f.indexOf(qf) >= 0) return 0;
   for (const c of g._c) {
@@ -207,7 +210,7 @@ function tableBox(t) {
     ? h('div', { class: 'tbox' }, h('small', {}, 'โต๊ะ'), h('b', {}, t))
     : h('div', { class: 'tbox none' }, h('b', {}, 'ยังไม่จัดโต๊ะ'));
 }
-function displayName(g) { return g.k ? g.n + ' (' + g.k + ')' : g.n; }
+function displayName(g) { return g.n; }
 
 // ช่องค้นหา: เลือกฝั่ง (ไม่เลือก = ทั้งสองฝั่ง) + พิมพ์แล้วขึ้นผลทันที ค้นในเครื่อง
 // action = { label, onClick(g) } ถ้าต้องการปุ่มใต้ผลลัพธ์แต่ละใบ
@@ -315,48 +318,16 @@ function renderHome(me, note) {
   const mates = me.card_members.map((m) =>
     h('div', { class: 'mate' }, h('span', {}, m.n), h('span', {}, hasTable(m.t) ? 'โต๊ะ ' + m.t : 'ยังไม่จัดโต๊ะ'))
   );
-  const nickBox = h('div', { style: 'text-align:center' });
-  showNickView();
-
-  function showNickView() {
-    nickBox.replaceChildren(
-      h('p', { class: 'grey' }, 'ชื่อเล่น: ' + (me.nickname || '-')),
-      h('button', { class: 'link', onclick: showNickEdit }, 'แก้ชื่อเล่น')
-    );
-  }
-  function showNickEdit() {
-    track('edit_start', '');
-    const input = h('input', { type: 'text', value: me.nickname || '', placeholder: 'ชื่อเล่น (ภาษาไทย)', autocomplete: 'off', maxlength: '20' });
-    const err = h('p', { class: 'msg err', style: 'padding:6px 0' });
-    const ok = h('button', {
-      onclick: async () => {
-        if (!thaiOk(input.value)) { err.textContent = 'กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทย 1-20 ตัวอักษร'; return; }
-        ok.disabled = true; err.textContent = 'กำลังบันทึก…';
-        try {
-          const r = await api('rename', { nickname: cleanNick(input.value) });
-          if (!r.ok) { err.textContent = errText(r.error); ok.disabled = false; return; }
-          const g = LIST.filter((x) => x.id === r.me.guest_id)[0];
-          if (g) g.k = r.me.nickname;
-          saveCache(LIST, r.me);
-          renderHome(r.me, 'บันทึกชื่อเล่นแล้ว');
-        } catch (e) { if (e.message !== 'auth') { err.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; ok.disabled = false; } }
-      },
-    }, 'ยืนยันการแก้ชื่อ');
-    nickBox.replaceChildren(input, err, ok, h('button', { class: 'ghost', onclick: showNickView }, 'ยกเลิก'));
-    input.focus();
-  }
-
   show(
     note ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 10px' }, note) : '',
     h('div', { class: 'card' },
+      h('p', { class: 'hello' }, 'สวัสดี ' + me.name),
       h('div', { style: 'text-align:center' }, sideTag(me.side)),
       h('div', { class: 'label' }, 'โต๊ะของฉัน'),
       hasTable(me.table_no)
         ? h('div', { class: 'table-no' }, me.table_no)
         : h('div', { class: 'table-no', style: 'font-size:24px;color:var(--muted)' }, me.added ? 'ติดต่อโต๊ะดูแล' : 'ยังไม่จัดโต๊ะ'),
       me.added ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 6px' }, 'บันทึกชื่อของคุณแล้ว กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ') : '',
-      h('p', { class: 'grey' }, 'ลงทะเบียนเป็น ' + me.name),
-      nickBox,
       mates.length ? h('div', { style: 'margin-top:12px' }, h('p', { class: 'step' }, 'คนในการ์ดเดียวกัน'), mates) : '',
       h('button', { class: 'link', onclick: unregister }, 'ไม่ใช่ฉัน? เลือกชื่อใหม่')
     ),
@@ -375,7 +346,6 @@ async function register(g, typed) {
   try {
     const r = await api('register', { guest_id: g.id, nickname: typed });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
-    g.k = r.me.nickname;
     saveCache(LIST, r.me);
     if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
@@ -391,7 +361,7 @@ async function registerNew(typed) {
   try {
     const r = await api('register_new', { name: typed });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
-    LIST.push({ id: r.me.guest_id, n: r.me.name, k: r.me.nickname, s: '', t: '', c: r.me.card_no, x: 1 });
+    LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
     if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
     renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ');

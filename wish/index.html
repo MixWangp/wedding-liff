@@ -87,7 +87,7 @@ SAMPLES.forEach((t) => {
 function upd() { $('cnt').textContent = $('msg').value.length + ' / 300'; }
 $('msg').addEventListener('input', upd);
 
-function who() { const m = window.GATE_ME; return m ? (m.nickname || m.name || '') : ''; }
+function who() { const m = window.GATE_ME; return m ? (m.name || '') : ''; }
 function setFrom() { const n = who(); $('from').textContent = n ? 'จาก ' + n : ''; }
 setFrom(); document.addEventListener('gate-ok', setFrom);
 
