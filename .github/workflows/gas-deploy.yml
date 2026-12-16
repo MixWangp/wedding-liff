@@ -1,0 +1,42 @@
+# อัปเดตโค้ด Apps Script + Web App อัตโนมัติ เมื่อมีการแก้ไฟล์ในโฟลเดอร์ apps-script/
+# URL ของ Web App เดิมไม่เปลี่ยน (อัปเดต deployment ตัวเดิมเป็นเวอร์ชันใหม่)
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '!apps-script/.clasp.json'
+      - '.github/workflows/gas-deploy.yml'
+  workflow_dispatch:
+
+concurrency: apps-script
+
+env:
+  DEPLOYMENT_ID: AKfycbyihZyWcZLBP_5KdRpL8wYXEgQaDzC27GWpaPQVZNJZ3PA-dTkdlg6E869aOTpodiBt
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: กันพลาด (ต้อง Pull โค้ดมาก่อน ไม่งั้นจะส่งโฟลเดอร์ว่างไปทับโค้ดจริง)
+        run: |
+          test -f apps-script/appsscript.json || { echo "ยังไม่มี appsscript.json ให้รัน Pull Apps Script ก่อน"; exit 1; }
+          ls apps-script/*.gs >/dev/null 2>&1 || { echo "ยังไม่มีไฟล์ .gs ให้รัน Pull Apps Script ก่อน"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: ติดตั้ง clasp
+        run: npm install -g @google/clasp@3
+      - name: ใส่สิทธิ์ Google (จาก Secret CLASPRC_JSON)
+        env:
+          CLASPRC: ${{ secrets.CLASPRC_JSON }}
+        run: printf '%s' "$CLASPRC" > ~/.clasprc.json
+      - name: ส่งโค้ดขึ้น Apps Script
+        working-directory: apps-script
+        run: clasp push --force
+      - name: อัปเดต Web App (URL เดิม)
+        working-directory: apps-script
+        run: clasp redeploy "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
