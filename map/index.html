@@ -3,20 +3,112 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>แผนที่ & ผังงาน</title>
+<title>แผนที่</title>
 <style>
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:#3b3330; background:#faf6f1; }
-  main { max-width: 480px; margin: 0 auto; padding: 80px 24px; text-align: center; }
-  h1 { font-size: 24px; margin: 0 0 8px; }
-  p { color:#8a7f79; font-size: 17px; margin: 6px 0; }
-  .soon { display:inline-block; margin-top:24px; padding:8px 20px; border-radius:999px; background:#f3eee8; color:#b08968; font-size:16px; }
+  :root { --ink:#3b3330; --muted:#8a7f79; --accent:#b08968; --bg:#faf6f1; --card:#fff; --line:#eadfd3; --church:#5b6fb0; --church-bg:#e8ecf8; --hotel:#b0813f; --hotel-bg:#fbf0dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
+  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 18px; line-height:1.5; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .tip { text-align:center; color:var(--muted); font-size:14px; margin:16px 4px 0; line-height:1.6; }
+  .alt { display:none; text-align:center; margin-top:10px; }
+  .alt a { color:var(--accent); font-size:14px; text-decoration:underline; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .pc { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 12px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; min-height:230px; }
+  .pc .ic { font-size:40px; line-height:1; }
+  .pc .lb { font-size:14px; font-weight:700; padding:3px 12px; border-radius:999px; margin-top:4px; }
+  .pc .nm { font-size:16px; font-weight:700; line-height:1.4; margin:6px 0 2px; }
+  .pc .tm { font-size:14px; color:var(--muted); }
+  .pc .btn { margin-top:auto; width:100%; padding:11px 0; border-radius:12px; font-size:16px; font-weight:700; color:#fff; }
+  .pc.church .lb { background:var(--church-bg); color:var(--church); } .pc.church .btn { background:var(--church); }
+  .pc.hotel .lb { background:var(--hotel-bg); color:var(--hotel); } .pc.hotel .btn { background:var(--hotel); }
+  .sec { margin-top:22px; }
+  .sec h2 { font-size:18px; margin:0 0 4px; }
+  .sec .hint { color:var(--muted); font-size:14px; margin:0 0 10px; }
+  .pic { width:100%; border-radius:14px; border:1px solid var(--line); background:#fff; display:block; cursor:zoom-in; }
+  .slot { display:none; }
+  .zoom { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:9; display:none; overflow:auto; -webkit-overflow-scrolling:touch; touch-action: pan-x pan-y pinch-zoom; }
+  .zoom img { width:230%; max-width:none; display:block; }
+  .zoom .x { position:fixed; top:12px; right:12px; width:44px; height:44px; border-radius:50%; background:#fff; color:#333; font-size:24px; z-index:10; }
+  .note { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:22px; }
+  .note h2 { font-size:17px; margin:0 0 6px; }
+  .note p { margin:0; color:var(--muted); font-size:15px; line-height:1.6; }
 </style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
 <main>
-  <h1>แผนที่ & ผังงาน</h1>
-  <p>เส้นทาง ที่จอดรถ ห้องน้ำ และผังโต๊ะ</p>
-  <div class="soon">เร็วๆ นี้</div>
+  <h1>แผนที่</h1>
+  <p class="sub">แตะสถานที่เพื่อเปิดเส้นทางนำทางทันที</p>
+  <div class="grid">
+    <div class="pc church" data-go="church">
+      <div class="ic">⛪</div>
+      <div class="lb">พิธีที่โบสถ์</div>
+      <div class="nm">อาสนวิหารอัสสัมชัญ บางรัก</div>
+      <div class="tm">13:00 - 14:00 น.</div>
+      <button class="btn" data-go="church">นำทาง</button>
+    </div>
+    <div class="pc hotel" data-go="hotel">
+      <div class="ic">🥂</div>
+      <div class="lb">งานเลี้ยง</div>
+      <div class="nm">โรงแรมเดอะ <span style="white-space:nowrap">โฟร์วิงส์</span> กรุงเทพ</div>
+      <div class="tm">17:00 - 22:00 น.</div>
+      <button class="btn" data-go="hotel">นำทาง</button>
+    </div>
+  </div>
+  <p class="tip">ระบบจะเปิดในแอป Google Maps ของเครื่องคุณ<br>ถ้าไม่มีแอป จะเปิดแอปแผนที่ของเครื่อง หรือเบราว์เซอร์แทน</p>
+  <div class="sec slot"><h2>ผังงาน</h2><p class="hint">แตะที่รูปเพื่อขยาย</p><img class="pic" data-src="floorplan.jpg" alt="ผังงาน"></div>
+  <div class="sec slot"><h2>ที่จอดรถ</h2><p class="hint">แตะที่รูปเพื่อขยาย</p><img class="pic" data-src="parking.jpg" alt="ที่จอดรถ"></div>
+  <div class="sec slot"><h2>ห้องน้ำ</h2><p class="hint">แตะที่รูปเพื่อขยาย</p><img class="pic" data-src="toilet.jpg" alt="ห้องน้ำ"></div>
+  <div class="alt"><a href="#" data-go="church" data-kind="apple">ไปที่ พิธีที่โบสถ์ ด้วย Apple Maps</a></div>
+  <div class="alt"><a href="#" data-go="hotel" data-kind="apple">ไปที่ งานเลี้ยง ด้วย Apple Maps</a></div>
 </main>
+<div class="zoom" id="zoom"><button class="x" id="zx">✕</button><img id="zimg" alt=""></div>
+<script>
+const LIFF_ID = '2013217105-DXIidXlj';
+const PLACES = [{"key": "church", "icon": "⛪", "label": "พิธีที่โบสถ์", "name": "อาสนวิหารอัสสัมชัญ บางรัก", "time": "13:00 - 14:00", "lat": "13.7230874", "lng": "100.5151042"}, {"key": "hotel", "icon": "🥂", "label": "งานเลี้ยง", "name": "โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ", "time": "17:00 - 22:00", "lat": "13.7247581", "lng": "100.5689468"}];
+let liffOk = false;
+const ready = (async () => { try { await liff.init({ liffId: LIFF_ID }); liffOk = true; } catch (e) {} })();
+
+// เปิดเส้นทางใน Google Maps (ออกนอกเบราว์เซอร์ของ LINE → เข้าแอปแผนที่ของเครื่อง หรือเบราว์เซอร์หลักของเครื่อง)
+function gmapsUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '&travelmode=driving'; }
+function appleUrl(p) { return 'https://maps.apple.com/?daddr=' + p.lat + ',' + p.lng + '&dirflg=d'; }
+async function go(key, kind) {
+  const p = PLACES.filter((x) => x.key === key)[0];
+  if (!p) return;
+  const url = kind === 'apple' ? appleUrl(p) : gmapsUrl(p);
+  await ready;
+  try {
+    if (liffOk && liff.openWindow) { liff.openWindow({ url: url, external: true }); return; }
+  } catch (e) {}
+  window.open(url, '_blank');
+}
+// iPhone: เสนอ Apple Maps เป็นทางเลือก (เผื่อไม่มี Google Maps)
+ready.then(() => {
+  try {
+    if (liffOk && liff.getOS() === 'ios') document.querySelectorAll('.alt').forEach((el) => { el.style.display = 'block'; });
+  } catch (e) {}
+});
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-go]');
+  if (t) { ev.preventDefault(); go(t.getAttribute('data-go'), t.getAttribute('data-kind') || 'google'); }
+});
+</script>
+<script>
+// รูปแต่ละช่อง: ถ้ามีไฟล์จริงถึงจะแสดง (ยังไม่อัปโหลด = ซ่อนทั้งช่อง)
+document.querySelectorAll('.slot').forEach((sec) => {
+  const img = sec.querySelector('img');
+  img.addEventListener('load', () => { sec.style.display = 'block'; });
+  img.src = img.getAttribute('data-src');
+  img.addEventListener('click', () => {
+    const z = document.getElementById('zoom');
+    document.getElementById('zimg').src = img.src;
+    z.style.display = 'block'; z.scrollTop = 0; z.scrollLeft = 0;
+  });
+});
+document.getElementById('zx').addEventListener('click', () => { document.getElementById('zoom').style.display = 'none'; });
+</script>
 </body>
 </html>
