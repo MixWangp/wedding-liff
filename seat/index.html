@@ -340,6 +340,21 @@ function renderHome(me, note) {
   );
 }
 
+// หลังลงทะเบียน: ส่งข้อความ "โต๊ะของฉัน" เข้าแชท LINE OA ในนามแขก แล้ว webhook จะตอบกลับเป็นบัตรที่นั่ง (Flex)
+// การตอบกลับแบบนี้ไม่เสียโควตาข้อความ ต้องเปิด scope chat_message.write ของ LIFF และเปิดหน้าจากแชท OA เท่านั้น
+// ถ้าส่งไม่ได้ (เปิดนอกไลน์ / ไม่มีสิทธิ์) จะข้ามไปเงียบๆ ไม่กระทบการลงทะเบียน
+async function askSeatCard() {
+  try {
+    if (!liff.isInClient()) return;
+    const ctx = liff.getContext();
+    if (!ctx || ctx.type !== 'utou') return;
+    await Promise.race([
+      liff.sendMessages([{ type: 'text', text: 'โต๊ะของฉัน' }]),
+      new Promise((r) => setTimeout(r, 2500)),
+    ]);
+  } catch (e) {}
+}
+
 async function register(g, typed) {
   if (!thaiOk(typed)) { alert('กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทยเท่านั้น'); return; }
   const mates = g.c ? LIST.filter((x) => x.c === g.c && x.id !== g.id).map((x) => x.n) : [];
@@ -351,6 +366,7 @@ async function register(g, typed) {
     const r = await api('register', { guest_id: g.id, nickname: typed });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     saveCache(LIST, r.me);
+    await askSeatCard();
     if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
   } catch (e) {
@@ -367,6 +383,7 @@ async function registerNew(typed) {
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
+    await askSeatCard();
     if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 700); return; }
     renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ');
   } catch (e) {

@@ -1,6 +1,7 @@
 /**
  * Wedding LINE OA - API (Apps Script Web App)
  * v6: init / register / register_new / unregister / log / gift_add / gift_list / photo_add / photographer_link / wish_add / wish_list
+ * v9: + LINE webhook (เพิ่มเพื่อน → Flex การ์ดต้อนรับ, ข้อความ "โต๊ะของฉัน" → Flex บัตรที่นั่ง)
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
  *
  * ข้อมูลหลักอยู่ในแท็บ guests (แถวละ 1 คน) คอลัมน์ที่ใช้:
@@ -38,6 +39,9 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'bad_request' });
   }
+
+  // คำขอจาก LINE (webhook) มี events มาด้วย → ตอบกลับด้วย Flex (reply ไม่เสียโควตาข้อความ)
+  if (req && Array.isArray(req.events)) return json_(webhook_(req));
 
   const user = verifyIdToken_(req.idToken);
   if (!user) return json_({ ok: false, error: 'auth' });
@@ -388,6 +392,247 @@ function setupRichMenus() {
   const def = lineFetch_('post', LINE_API + '/user/all/richmenu/' + main);
   if (def.getResponseCode() !== 200) throw new Error('set default failed: ' + def.getContentText());
   Logger.log('OK main=' + main);
+}
+
+/* ---------- Webhook + Flex Message ---------- */
+// ตั้งค่าใน LINE Developers: Messaging API > Webhook URL = URL ของ Web App นี้ และเปิด Use webhook
+// - แขกเพิ่มเพื่อน (follow)            → การ์ดต้อนรับ (Flex 1)
+// - แขกส่งข้อความ "โต๊ะ" / "โต๊ะของฉัน" → บัตรที่นั่ง (Flex 2) ถ้ายังไม่ลงทะเบียนจะได้การ์ดต้อนรับแทน
+//   (หน้า seat ส่ง "โต๊ะของฉัน" ให้เองหลังลงทะเบียนเสร็จ ด้วย liff.sendMessages)
+// ทุกอย่างเป็นการ reply จึงไม่เสียโควตาข้อความของ LINE OA
+// หมายเหตุ: Apps Script อ่าน header X-Line-Signature ไม่ได้ จึงตรวจลายเซ็นไม่ได้
+// แต่ reply token ปลอมไม่ได้ คำขอปลอมจึงตอบใครไม่ได้ และบัตรที่นั่งส่งถึงเจ้าของบัญชีไลน์นั้นเท่านั้น
+
+const SEAT_WORDS = { 'โต๊ะ': 1, 'โต๊ะของฉัน': 1, 'ดูโต๊ะ': 1, 'โต๊ะไหน': 1, 'นั่งโต๊ะไหน': 1 };
+
+const WEDDING = {
+  couple: 'Vi & Mix',
+  date: 'เสาร์ที่ 10 กรกฎาคม 2570',
+  church: { start: '13:00', time: '13:00 - 14:00 น.', label: 'พิธีที่โบสถ์', name: 'อาสนวิหารอัสสัมชัญ บางรัก', lat: '13.7230874', lng: '100.5151042' },
+  hotel: { start: '17:00', time: '17:00 - 22:00 น.', label: 'งานเลี้ยงฉลองมงคลสมรส', name: 'โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ', lat: '13.7247581', lng: '100.5689468' },
+};
+
+// สีตามธีมงาน (ขาว / ทอง / ส้มอ่อน)
+const C = { ink: '#2f2a26', muted: '#8c8173', gold: '#b8924a', goldDark: '#8a6a2e', goldBg: '#fbf3e2', church: '#c9753d', churchBg: '#fbeadb', line: '#eee4d2', soft: '#f6efe2' };
+
+function webhook_(body) {
+  (body.events || []).slice(0, 20).forEach((ev) => {
+    try {
+      handleEvent_(ev);
+    } catch (err) {
+      audit_(ev && ev.source ? String(ev.source.userId || '-') : '-', 'webhook', 'error: ' + err);
+    }
+  });
+  return { ok: true };
+}
+
+function handleEvent_(ev) {
+  if (!ev || !ev.replyToken || !ev.source || ev.source.type !== 'user') return;
+  const uid = String(ev.source.userId || '');
+  if (!uid) return;
+  const who = { sub: uid, name: '' };
+
+  if (ev.type === 'follow') {
+    reply_(ev.replyToken, [welcomeFlex_()]);
+    logRows_(who, [['oa', 'follow', '']]);
+    return;
+  }
+
+  if (ev.type === 'message' && ev.message && ev.message.type === 'text') {
+    const t = String(ev.message.text || '').replace(/\s+/g, '');
+    if (!SEAT_WORDS[t]) return; // ข้อความอื่นไม่ตอบอัตโนมัติ (บ่าวสาวตอบแชทเองได้)
+    if (!rateLimit_(uid, 'seatcard', 20, 600)) return;
+    const me = meView_(uid);
+    reply_(ev.replyToken, [me ? seatFlex_(me) : welcomeFlex_()]);
+    logRows_(who, [['oa', 'seat_card', me ? me.guest_id : 'not_registered']]);
+  }
+}
+
+function reply_(replyToken, messages) {
+  const res = lineFetch_('post', LINE_API + '/message/reply', {
+    contentType: 'application/json',
+    payload: JSON.stringify({ replyToken: replyToken, messages: messages }),
+  });
+  if (res.getResponseCode() !== 200) {
+    audit_('-', 'reply', 'error ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 300));
+  }
+}
+
+// ลิงก์นำทาง Google Maps (openExternalBrowser=1 ให้ไลน์เปิดนอกเบราว์เซอร์ของไลน์ → แอปแผนที่ของเครื่อง)
+function mapUrl_(p) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '&travelmode=driving&openExternalBrowser=1';
+}
+
+function txt_(text, opt) {
+  return Object.assign({ type: 'text', text: String(text || ' ') }, opt || {});
+}
+
+function btn_(label, uri, primary) {
+  return {
+    type: 'button',
+    style: primary ? 'primary' : 'secondary',
+    color: primary ? C.gold : C.soft,
+    height: 'sm',
+    action: { type: 'uri', label: label, uri: uri },
+  };
+}
+
+function placeRow_(p, color) {
+  return {
+    type: 'box',
+    layout: 'horizontal',
+    spacing: 'md',
+    contents: [
+      txt_(p.start, { size: 'md', weight: 'bold', color: color, flex: 2 }),
+      {
+        type: 'box',
+        layout: 'vertical',
+        flex: 6,
+        contents: [
+          txt_(p.label, { size: 'sm', weight: 'bold', color: C.ink, wrap: true }),
+          txt_(p.name, { size: 'xs', color: C.muted, wrap: true }),
+          txt_(p.time, { size: 'xs', color: C.muted }),
+        ],
+      },
+    ],
+  };
+}
+
+// Flex 1: การ์ดต้อนรับ (หลังเพิ่มเพื่อน)
+function welcomeFlex_() {
+  return {
+    type: 'flex',
+    altText: 'ยินดีต้อนรับสู่งานแต่ง ' + WEDDING.couple + ' ' + WEDDING.date,
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: C.goldBg,
+        paddingAll: '20px',
+        contents: [
+          txt_('WELCOME', { size: 'xs', weight: 'bold', color: C.gold, align: 'center' }),
+          txt_(WEDDING.couple, { size: 'xxl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+          txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'lg',
+        paddingAll: '20px',
+        contents: [
+          txt_('ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา', { size: 'sm', color: C.ink, wrap: true, align: 'center' }),
+          { type: 'separator', color: C.line },
+          placeRow_(WEDDING.church, C.church),
+          placeRow_(WEDDING.hotel, C.gold),
+          { type: 'separator', color: C.line },
+          txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ เมนู อัลบั้มรูป และส่งคำอวยพร', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
+        ],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          btn_('ลงทะเบียน / ดูโต๊ะ', LIFF_BASE + '/seat', true),
+          btn_('แผนที่การเดินทาง', LIFF_BASE + '/map', false),
+        ],
+      },
+    },
+  };
+}
+
+// Flex 2: บัตรที่นั่งส่วนตัว (หลังลงทะเบียน หรือพิมพ์ "โต๊ะ")
+function seatFlex_(me) {
+  const selfAdded = me.added === 1;
+  const table = String(me.table_no || '').trim();
+  let big, note;
+  if (selfAdded) {
+    big = 'ติดต่อโต๊ะดูแล';
+    note = 'ทีมงานจะช่วยหาโต๊ะให้ที่หน้างาน';
+  } else if (table) {
+    big = table;
+    note = '';
+  } else {
+    big = 'ยังไม่จัดโต๊ะ';
+    note = 'บ่าวสาวกำลังจัดโต๊ะ ลองดูอีกครั้งใกล้วันงาน';
+  }
+
+  const header = [
+    txt_('สวัสดี', { size: 'xs', color: C.muted }),
+    txt_(me.name || 'แขกของเรา', { size: 'xl', weight: 'bold', color: C.ink, wrap: true }),
+  ];
+  if (me.side) {
+    header.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'sm',
+      contents: [
+        {
+          type: 'box',
+          layout: 'vertical',
+          flex: 0,
+          backgroundColor: C.churchBg,
+          cornerRadius: '12px',
+          paddingStart: '10px',
+          paddingEnd: '10px',
+          paddingTop: '2px',
+          paddingBottom: '2px',
+          contents: [txt_('ฝั่ง' + me.side, { size: 'xxs', color: C.church, weight: 'bold' })],
+        },
+      ],
+    });
+  }
+
+  const body = [
+    txt_('โต๊ะของคุณ', { size: 'sm', color: C.muted, align: 'center' }),
+    txt_(big, { size: table && !selfAdded ? '3xl' : 'xl', weight: 'bold', color: C.gold, align: 'center', margin: 'sm' }),
+  ];
+  if (note) body.push(txt_(note, { size: 'xs', color: C.muted, align: 'center', wrap: true, margin: 'sm' }));
+
+  const mates = (me.card_members || []).filter((m) => m && m.n);
+  if (mates.length) {
+    body.push({ type: 'separator', color: C.line, margin: 'lg' });
+    body.push(txt_('มาด้วยกันในบัตรเชิญเดียวกัน', { size: 'xs', color: C.muted, margin: 'md' }));
+    mates.slice(0, 8).forEach((m) => {
+      const t = String(m.t || '').trim();
+      body.push({
+        type: 'box',
+        layout: 'horizontal',
+        margin: 'sm',
+        contents: [
+          txt_(m.n, { size: 'sm', color: C.ink, flex: 5, wrap: true }),
+          txt_(t ? 'โต๊ะ ' + t : '-', { size: 'sm', color: t && t !== table ? C.church : C.muted, flex: 3, align: 'end' }),
+        ],
+      });
+    });
+    if (mates.length > 8) body.push(txt_('และอีก ' + (mates.length - 8) + ' ท่าน', { size: 'xs', color: C.muted, margin: 'sm' }));
+  }
+
+  return {
+    type: 'flex',
+    altText: 'โต๊ะของคุณ: ' + big,
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: { type: 'box', layout: 'vertical', backgroundColor: C.goldBg, paddingAll: '20px', contents: header },
+      body: { type: 'box', layout: 'vertical', paddingAll: '20px', contents: body },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          btn_('นำทางไปงานเลี้ยง', mapUrl_(WEDDING.hotel), true),
+          btn_('นำทางไปโบสถ์', mapUrl_(WEDDING.church), false),
+          btn_('ตารางงานและเมนู', LIFF_BASE + '/info', false),
+        ],
+      },
+    },
+  };
 }
 
 /* ---------- ใส่ซอง (gift) ---------- */
