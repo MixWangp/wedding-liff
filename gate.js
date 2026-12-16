@@ -37,9 +37,23 @@
     WL.go('seat', PAGE);
   };
 
+  // ทางสำรอง: ถ้าเครื่องยังจำ config.js ตัวเก่าไว้ (ไม่มี WL.loadCache / saveCache) ก็ยังทำงานได้ ไม่ค้าง
   function cachedMe() {
-    var c = WL.loadCache();
-    return c && c.me ? c.me : null;
+    try {
+      var c = WL.loadCache ? WL.loadCache() : JSON.parse(localStorage.getItem('wl_cache_v1') || 'null');
+      return c && c.me ? c.me : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function saveMe(r) {
+    try {
+      if (WL.saveCache) { WL.saveCache({ list: r.list, me: r.me, ver: r.ver }); return; }
+      var c = JSON.parse(localStorage.getItem('wl_cache_v1') || 'null') || {};
+      c.me = r.me || null;
+      if (r.list) c.list = r.list;
+      localStorage.setItem('wl_cache_v1', JSON.stringify(c));
+    } catch (e) {}
   }
 
   var resolveLiff;
@@ -73,7 +87,7 @@
         if (!passed) showLoader(r && r.error === 'busy' ? WL.BUSY_TEXT : 'เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง');
         return;
       }
-      WL.saveCache({ list: r.list, me: r.me, ver: r.ver });
+      saveMe(r);
       if (!r.me) { toRegister(); return; }
       pass(r.me);
     } catch (e) {

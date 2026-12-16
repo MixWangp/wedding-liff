@@ -50,7 +50,7 @@
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
 </style>
-<script src="/wedding-liff/config.js" data-api></script>
+<script src="/wedding-liff/config.js?v=11" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -394,19 +394,29 @@ async function unregister() {
 
 /* ---------- start ---------- */
 
-const loadCache = WL.loadCache;
-function saveCache(list, me, ver) { WL.saveCache({ list: list, me: me, ver: ver }); }
+// ทางสำรอง: ถ้าเครื่องยังจำ config.js ตัวเก่าไว้ (ไม่มี WL.loadCache) ก็ยังเปิดหน้าได้ ไม่ค้าง
+function loadCache() {
+  try { return WL.loadCache ? WL.loadCache() : JSON.parse(localStorage.getItem('wl_cache_v1') || 'null'); } catch (e) { return null; }
+}
+function saveCache(list, me, ver) {
+  try {
+    if (WL.saveCache) WL.saveCache({ list: list, me: me, ver: ver });
+    else localStorage.setItem('wl_cache_v1', JSON.stringify({ list: list, me: me || null }));
+  } catch (e) {}
+}
 
 (async function main() {
   // 1) มีข้อมูลเก่าในเครื่อง -> แสดงหน้าทันที ไม่ต้องรอเน็ตกับเซิร์ฟเวอร์
   const c = loadCache();
   let shown = false;
-  if (c && Array.isArray(c.list) && c.list.length) {
-    LIST = c.list;
-    if (c.me && NEXT) { goNext(); return; }
-    if (c.me) renderHome(c.me); else renderRegister();
-    shown = true;
-  }
+  try {
+    if (c && Array.isArray(c.list) && c.list.length) {
+      LIST = c.list;
+      if (c.me && NEXT) { goNext(); return; }
+      if (c.me) renderHome(c.me); else renderRegister();
+      shown = true;
+    }
+  } catch (e) { shown = false; } // ข้อมูลในเครื่องเสีย → ข้ามไปโหลดจากเซิร์ฟเวอร์
   try {
     await liff.init({ liffId: LIFF_ID });
     if (WL.isLiffPrimary()) return; // LIFF กำลังพาไปหน้าจริง (มี path/query) ไม่ต้องทำต่อในรอบนี้
@@ -428,6 +438,6 @@ function saveCache(list, me, ver) { WL.saveCache({ list: list, me: me, ver: ver 
   }
 })();
 </script>
-<script src="/wedding-liff/nav.js"></script>
+<script src="/wedding-liff/nav.js?v=11"></script>
 </body>
 </html>
