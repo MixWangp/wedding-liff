@@ -960,6 +960,98 @@ function warm_() {
   try {
     cache.put('dir', JSON.stringify(list), DIRECTORY_CACHE_SEC);
   } catch (e) {}
+  try {
+    runAdminTasks_();
+  } catch (e) {}
+}
+
+/* ---------- งานดูแลไฟล์ใน Drive ผ่านแท็บ admin_tasks ---------- */
+// ไฟล์และโฟลเดอร์ที่ Apps Script สร้าง (สลิป รูปแขก ฯลฯ) ตัวเชื่อม Drive ภายนอกแก้หรือลบไม่ได้
+// จึงให้เขียนงานลงแท็บ admin_tasks แล้ว warm_ (ทุก 5 นาที) จะทำให้ด้วยสิทธิ์ของเจ้าของ
+// action: trash = ย้ายไปถังขยะ (กู้คืนได้ 30 วัน, โฟลเดอร์ต้องว่างเท่านั้น) / move_backup = ย้ายไปไว้ใน 99_backup
+// ทำได้เฉพาะไฟล์ในโฟลเดอร์โปรเจกต์ และห้ามแตะโฟลเดอร์/ไฟล์หลักของระบบ
+const ROOT_FOLDER_ID = '1-SvchpKI0CnkoEUlp7LIdlWaSd9nEYXi'; // โฟลเดอร์โปรเจกต์งานแต่ง
+const BACKUP_FOLDER_ID = '1JEtwuPBQ80onKQRbO9kQNpn_sex_2JA0'; // 99_backup
+const PROTECTED_IDS = {
+  '1-SvchpKI0CnkoEUlp7LIdlWaSd9nEYXi': 1, // โฟลเดอร์โปรเจกต์
+  '1cNjerwkRbnqqcY1N0jGygwTrQBA2xAsr': 1, // 00_database
+  '1zNOMaxFvVV7nXXJr7mzEdKTBZvCk1Hkq': 1, // 01_assets
+  '1zFa3FefR0XhaXySlLqqIXdUkLZ_O4Rci': 1, // 02_photographer
+  '14Ob76RhFV_IDDHNtkxOCXsqQYCRfcTMZ': 1, // 03_guest_photos
+  '1a7PUwGbZYp9rWg2EtnO-8YLXyrTvIDxW': 1, // 04_slips
+  '1JEtwuPBQ80onKQRbO9kQNpn_sex_2JA0': 1, // 99_backup
+  '1PWnqNpXjSZ4lx76TVyxUwTmtnuRRw-Y55t_9nHCkr2E': 1, // wedding_db
+  '1-K4EifGFWXsUkabWNNatMMYCtOV4ZS-JbAmNRLEGXmQ': 1, // wedding_activity
+};
+
+function runAdminTasks_() {
+  const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName('admin_tasks');
+  if (!sh) return 0;
+  const values = sh.getDataRange().getValues();
+  const head = values[0].map(String);
+  const iA = head.indexOf('action'), iF = head.indexOf('file_id'), iS = head.indexOf('status');
+  const iR = head.indexOf('result'), iT = head.indexOf('done_at');
+  if (iA < 0 || iF < 0 || iS < 0 || iR < 0 || iT < 0) return 0;
+  let n = 0;
+  for (let r = 1; r < values.length && n < 20; r++) {
+    if (String(values[r][iS]).trim() !== 'pending') continue;
+    let status = 'done', result;
+    try {
+      result = doAdminTask_(String(values[r][iA]).trim(), String(values[r][iF]).trim());
+    } catch (e) {
+      status = 'error';
+      result = String((e && e.message) || e).slice(0, 200);
+    }
+    sh.getRange(r + 1, iS + 1).setValue(status);
+    sh.getRange(r + 1, iR + 1).setValue(result);
+    sh.getRange(r + 1, iT + 1).setValue(now_());
+    audit_('-', 'admin_task', status + ' ' + values[r][iA] + ' ' + values[r][iF]);
+    n++;
+  }
+  return n;
+}
+
+function doAdminTask_(action, id) {
+  if (!id) throw new Error('ไม่มี file_id');
+  if (PROTECTED_IDS[id]) throw new Error('เป็นไฟล์/โฟลเดอร์หลักของระบบ ห้ามแตะ');
+  let item, isFolder = false;
+  try {
+    item = DriveApp.getFileById(id);
+    if (item.getMimeType() === MimeType.FOLDER) { item = DriveApp.getFolderById(id); isFolder = true; }
+  } catch (e) {
+    item = DriveApp.getFolderById(id);
+    isFolder = true;
+  }
+  if (!insideProject_(item)) throw new Error('ไม่ได้อยู่ในโฟลเดอร์โปรเจกต์งานแต่ง');
+  const name = item.getName();
+  if (action === 'trash') {
+    if (isFolder && (item.getFiles().hasNext() || item.getFolders().hasNext())) throw new Error('โฟลเดอร์ไม่ว่าง ลบไม่ได้');
+    item.setTrashed(true);
+    return 'ย้ายไปถังขยะแล้ว: ' + name;
+  }
+  if (action === 'move_backup') {
+    item.moveTo(DriveApp.getFolderById(BACKUP_FOLDER_ID));
+    return 'ย้ายไป 99_backup แล้ว: ' + name;
+  }
+  throw new Error('ไม่รู้จัก action: ' + action);
+}
+
+// อยู่ใต้โฟลเดอร์โปรเจกต์ไหม (ไล่ขึ้นไปไม่เกิน 6 ชั้น)
+function insideProject_(item) {
+  let level = [item];
+  for (let d = 0; d < 6 && level.length; d++) {
+    const next = [];
+    for (let i = 0; i < level.length; i++) {
+      const it = level[i].getParents();
+      while (it.hasNext()) {
+        const p = it.next();
+        if (p.getId() === ROOT_FOLDER_ID) return true;
+        next.push(p);
+      }
+    }
+    level = next;
+  }
+  return false;
 }
 
 // รันครั้งเดียวจากตัวแก้ไข Apps Script เพื่อสร้าง trigger (รันซ้ำได้ ไม่สร้างซ้อน)
