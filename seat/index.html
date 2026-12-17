@@ -50,7 +50,7 @@
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
 </style>
-<script src="/wedding-liff/config.js?v=12" data-api></script>
+<script src="/wedding-liff/config.js?v=13" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -361,15 +361,26 @@ function renderHome(me, note) {
 // หลังลงทะเบียน: ส่งข้อความ "โต๊ะของฉัน" เข้าแชท LINE OA ในนามแขก แล้ว webhook จะตอบกลับเป็นบัตรที่นั่ง (Flex)
 // การตอบกลับแบบนี้ไม่เสียโควตาข้อความ ต้องเปิด scope chat_message.write ของ LIFF และเปิดหน้าจากแชท OA เท่านั้น
 // ถ้าส่งไม่ได้ (เปิดนอกไลน์ / ไม่มีสิทธิ์) จะข้ามไปเงียบๆ ไม่กระทบการลงทะเบียน
+// คืน true เฉพาะเมื่อส่งสำเร็จจริงภายใน 1.2 วิ (false = ส่งไม่ได้ / ไม่แน่ใจ → หน้าถัดไปจะขึ้นแถบบอกโต๊ะแทน)
 async function askSeatCard() {
   try {
-    if (!liff.isInClient()) return;
+    if (!liff.isInClient()) return false;
     const ctx = liff.getContext();
-    if (!ctx || ctx.type !== 'utou') return;
-    await Promise.race([
-      liff.sendMessages([{ type: 'text', text: 'โต๊ะของฉัน' }]),
-      new Promise((r) => setTimeout(r, 1200)), // รอไม่เกิน 1.2 วิ ไม่ให้แขกรอนาน
+    if (!ctx || ctx.type !== 'utou') return false;
+    return await Promise.race([
+      liff.sendMessages([{ type: 'text', text: 'โต๊ะของฉัน' }]).then(() => true),
+      new Promise((r) => setTimeout(() => r(false), 1200)), // รอไม่เกิน 1.2 วิ ไม่ให้แขกรอนาน
     ]);
+  } catch (e) {
+    return false; // เช่น ไม่มีสิทธิ์ chat_message.write หลังสลับ LIFF (LIFF-to-LIFF)
+  }
+}
+
+// ส่งบัตรที่นั่งเข้าแชทไม่สำเร็จ + กำลังพาไปหน้าอื่น → จำไว้ให้หน้าถัดไป (gate.js) ขึ้นแถบบอกโต๊ะ
+function leaveSeatNotice(me) {
+  try {
+    const t = me.added ? 'ติดต่อโต๊ะดูแลที่หน้างาน' : hasTable(me.table_no) ? 'โต๊ะ ' + me.table_no : 'ยังไม่จัดโต๊ะ';
+    localStorage.setItem('wl_seat_notice', JSON.stringify({ t: t, at: Date.now() }));
   } catch (e) {}
 }
 
@@ -389,8 +400,8 @@ async function register(g, typed) {
     }
     markTaken(g.id, true);
     saveCache(LIST, r.me);
-    await askSeatCard();
-    if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
+    const sent = await askSeatCard();
+    if (NEXT) { if (!sent) leaveSeatNotice(r.me); show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -406,8 +417,8 @@ async function registerNew(typed, dup) {
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
-    await askSeatCard();
-    if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
+    const sent = await askSeatCard();
+    if (NEXT) { if (!sent) leaveSeatNotice(r.me); show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
     renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อทีมงานเพื่อตรวจสอบโต๊ะค่ะ');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -484,6 +495,6 @@ function saveCache(list, me, ver) {
   }
 })();
 </script>
-<script src="/wedding-liff/nav.js?v=12"></script>
+<script src="/wedding-liff/nav.js?v=13"></script>
 </body>
 </html>

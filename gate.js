@@ -61,11 +61,55 @@
   var resolveReady;
   window.gateReady = new Promise(function (r) { resolveReady = r; });
   var passed = false;
+  // แถบ "ลงทะเบียนเรียบร้อย ✓ โต๊ะของคุณ …" (หน้า seat ทิ้งไว้ให้ เมื่อส่งบัตรที่นั่งเข้าแชทไม่สำเร็จ) แสดงครั้งเดียว
+  function seatNotice() {
+    var n = null;
+    try {
+      n = JSON.parse(localStorage.getItem('wl_seat_notice') || 'null');
+      localStorage.removeItem('wl_seat_notice');
+    } catch (e) {}
+    if (!n || !n.t || Date.now() - n.at > 600000) return;
+    var show = function () {
+      var st = document.createElement('style');
+      st.textContent =
+        '#wl-seat{max-width:480px;margin:0 auto 4px;padding:0 16px}' +
+        '#wl-seat div{position:relative;background:#fbf3e2;border:1px solid #e8d4a8;border-radius:14px;padding:12px 44px 12px 14px;color:#2f2a26;' +
+        'font:15px -apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif;line-height:1.5}' +
+        '#wl-seat b{color:#8a6a2e;font-size:18px}#wl-seat small{display:block;color:#8c8173;font-size:13px;margin-top:2px}' +
+        '#wl-seat button{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;background:transparent;color:#8c8173;font-size:20px;margin:0;padding:0}';
+      document.head.appendChild(st);
+      var box = document.createElement('section');
+      box.id = 'wl-seat';
+      var card = document.createElement('div');
+      var line = document.createElement('div');
+      line.style.cssText = 'all:unset;display:block';
+      line.appendChild(document.createTextNode('ลงทะเบียนเรียบร้อย ✓ '));
+      var b = document.createElement('b');
+      b.textContent = n.t;
+      line.appendChild(b);
+      var sm = document.createElement('small');
+      sm.textContent = 'ดูอีกครั้งได้ที่ปุ่ม "โต๊ะของฉัน" ในเมนูด้านล่าง';
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'ปิด');
+      x.textContent = '×';
+      x.addEventListener('click', function () { box.remove(); });
+      card.appendChild(line);
+      card.appendChild(sm);
+      card.appendChild(x);
+      box.appendChild(card);
+      var main = document.getElementById('content') || document.querySelector('main');
+      if (main && main.parentNode) main.parentNode.insertBefore(box, main); else document.body.insertBefore(box, document.body.firstChild);
+    };
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+  }
+
   function pass(me) {
     if (passed) return;
     passed = true;
     window.GATE_ME = me;
     hideLoader();
+    seatNotice();
     resolveReady(me);
     document.dispatchEvent(new CustomEvent('gate-ok', { detail: me }));
   }
