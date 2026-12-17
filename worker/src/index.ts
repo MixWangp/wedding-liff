@@ -88,11 +88,15 @@ async function getMenu(env: Env, ctx: ExecutionContext): Promise<MenuItem[]> {
 }
 
 /* ---------- LINE API ---------- */
+// ปุ่มลอย (Quick Reply) "โต๊ะของฉัน" ติดไปกับทุกการ์ดที่ตอบ (ให้ตรงกับ QUICK_REPLY ใน apps-script/code.gs)
+const QUICK_REPLY = { items: [{ type: "action", action: { type: "message", label: "โต๊ะของฉัน", text: "โต๊ะของฉัน" } }] };
+
 async function reply(env: Env, replyToken: string, messages: unknown[]): Promise<void> {
+	const withQr = messages.map((m, i) => (i === messages.length - 1 ? Object.assign({}, m, { quickReply: QUICK_REPLY }) : m));
 	const res = await fetch("https://api.line.me/v2/bot/message/reply", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.LINE_CHANNEL_TOKEN },
-		body: JSON.stringify({ replyToken, messages }),
+		body: JSON.stringify({ replyToken, messages: withQr }),
 	});
 	if (!res.ok) console.error("reply failed", res.status, (await res.text()).slice(0, 300));
 }

@@ -7,6 +7,7 @@
  * v11: ล้างแคชทั้งระบบด้วยเลขเวอร์ชัน (resetAllCaches / resetTestRegistrations / admin_tasks reset_cache, reset_registrations)
  * v12: ชื่อที่มีคนยืนยันแล้วไม่ขึ้นในหน้าลงทะเบียน (init ส่ง taken) / ยืนยันชื่อซ้ำกับบัญชีอื่นไม่ได้ (error 'taken')
  *      บันทึกชื่อใหม่ที่ตรงกับชื่อที่มีคนยืนยันแล้ว → who_is บอกว่าอาจเป็นคนเดียวกับ guest_id ไหน
+ * v15: ปุ่ม Rich Menu แรกเป็น "ค้นหาโต๊ะ" / ทุกการ์ดมีปุ่มลอย (Quick Reply) "โต๊ะของฉัน" / บัตรที่นั่งเหลือโต๊ะ + ปุ่มดูเมนู
  * v14: รับ webhook ผ่าน Cloudflare Worker (worker/) — Worker ตอบการ์ดตายตัวเอง แล้วส่งต่อเหตุการณ์มาพร้อมลายเซ็นเดิมของ LINE
  *      Apps Script ตรวจลายเซ็นด้วย Script Property LINE_CHANNEL_SECRET → บันทึก log / ตอบบัตรที่นั่ง · doGet?action=menu ส่งเมนูให้ Worker
  * v13 (QA รอบ 2): วันที่จากชีตส่งเป็น 'yyyy-MM-dd HH:mm' / init แบบเบา (lite) สำหรับหน้าที่ไม่ต้องใช้รายชื่อ
@@ -528,7 +529,7 @@ function setupRichMenus() {
   (list.richmenus || []).forEach((m) => lineFetch_('delete', LINE_API + '/richmenu/' + m.richMenuId));
 
   const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
-  const labels = ['โต๊ะของฉัน', 'เมนูงานเลี้ยง', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
+  const labels = ['ค้นหาโต๊ะ', 'เมนูงานเลี้ยง', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
   // ขนาดเตี้ย (compact) 2500×843: 2 แถว × 3 ปุ่ม แต่ละปุ่มสูง ~421 px (รูปแบบเดิมแบบสูงเก็บไว้ที่ richmenu/main-large.png)
   const xs = [0, 834, 1667], ws = [834, 833, 833], ys = [0, 421], hs = [421, 422];
   // ปุ่มใน CARD_BUTTONS (ใส่ซอง, แผนที่) ส่ง postback ให้ webhook ตอบเป็น Flex การ์ด (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
@@ -591,7 +592,7 @@ function webhook_(body) {
 
 // ลายเซ็น LINE = base64(HMAC-SHA256(channel secret, body เดิม)) ตั้ง Script Property LINE_CHANNEL_SECRET ไว้ก่อน
 function lineSignatureOk_(raw, sig) {
-  const secret = props_().getProperty('LINE_CHANNEL_SECRET');
+  const secret = String(props_().getProperty('LINE_CHANNEL_SECRET') || '').trim(); // ตัดเว้นวรรค/ขึ้นบรรทัดที่ติดมาตอนวาง
   if (!secret || !sig) return false;
   const mac = Utilities.computeHmacSha256Signature(raw, secret, Utilities.Charset.UTF_8);
   return Utilities.base64Encode(mac) === String(sig);
@@ -603,7 +604,8 @@ const WORKER_LOG = { follow: 'follow', map: 'map_card', gift: 'gift_card', menu:
 // Worker ส่งต่อมา: ตรวจลายเซ็นซ้ำ แล้ว (1) ที่ Worker ตอบแล้ว → บันทึก log อย่างเดียว (2) ที่เหลือ → ตอบเอง (บัตรที่นั่ง)
 function webhookFromWorker_(req) {
   if (!lineSignatureOk_(req.raw, req.sig)) {
-    audit_('-', 'webhook', 'bad_signature (worker)');
+    // บอกแค่ความยาวของ secret (ไม่บันทึกตัวค่า) ช่วยดูว่าวางค่าผิดไหม: Channel secret ของ LINE ยาว 32 ตัว
+    audit_('-', 'webhook', 'bad_signature (worker) secret_len=' + String(props_().getProperty('LINE_CHANNEL_SECRET') || '').trim().length);
     return { ok: false, error: 'bad_signature' };
   }
   let body;
@@ -687,10 +689,20 @@ function handleEvent_(ev) {
   }
 }
 
+// ปุ่มลอย (Quick Reply) เหนือแป้นพิมพ์ ติดไปกับทุกข้อความที่ OA ตอบ: กดแล้วแขกส่ง "โต๊ะของฉัน" → ได้บัตรที่นั่ง
+// (ต้องตรงกับ QUICK_REPLY ใน worker/src/index.ts)
+const QUICK_REPLY = { items: [{ type: 'action', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } }] };
+function withQuickReply_(messages) {
+  if (!messages.length) return messages;
+  const out = messages.slice();
+  out[out.length - 1] = Object.assign({}, out[out.length - 1], { quickReply: QUICK_REPLY });
+  return out;
+}
+
 function reply_(replyToken, messages) {
   const res = lineFetch_('post', LINE_API + '/message/reply', {
     contentType: 'application/json',
-    payload: JSON.stringify({ replyToken: replyToken, messages: messages }),
+    payload: JSON.stringify({ replyToken: replyToken, messages: withQuickReply_(messages) }),
   });
   if (res.getResponseCode() !== 200) {
     audit_('-', 'reply', 'error ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 300));
@@ -1048,14 +1060,13 @@ function seatFlex_(me) {
         spacing: 'sm',
         paddingAll: '16px',
         contents: [
-          btn_('นำทางไปงานเลี้ยง', mapUrl_(WEDDING.hotel), true),
-          btn_('นำทางไปโบสถ์', mapUrl_(WEDDING.church), false),
+          // บัตรที่นั่งเหลือแค่โต๊ะ + ปุ่มดูเมนู (แผนที่ดูได้จากปุ่ม "แผนที่" ใน Rich Menu)
           {
             type: 'button',
-            style: 'secondary',
-            color: C.soft,
+            style: 'primary',
+            color: C.gold,
             height: 'sm',
-            action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info', displayText: CARD_BUTTONS.info },
+            action: { type: 'postback', label: 'ดูเมนูงานเลี้ยง', data: 'action=info', displayText: CARD_BUTTONS.info },
           },
         ],
       },
