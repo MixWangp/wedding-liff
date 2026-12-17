@@ -43,7 +43,8 @@ const LOG_FLUSH_MAX = 400; // จำนวนชุด log สูงสุดต
 const GUEST_FORMULA_COLS = { line_name: 1, gift_card_total: 1, gift_self_total: 1 };
 // LIFF แยกหน้า: ใส่ LIFF ID ของแต่ละหน้าหลังสร้างใน LINE Developers (ว่าง = ใช้ LIFF ตัวหลัก + path แบบเดิม)
 // ต้องตรงกับ LIFF ใน config.js ของหน้าเว็บ แล้วสั่ง admin_tasks action = richmenu เพื่ออัปเดต Rich Menu
-const LIFF_PAGE = { seat: '', info: '', photo: '', wish: '', gift: '', map: '' };
+// LIFF แยกหน้า (สร้าง 17 ธ.ค. 2569): info / map ว่างไว้ เพราะปุ่มใน Rich Menu ตอบเป็นการ์ด Flex แทนหน้า LIFF
+const LIFF_PAGE = { seat: '2013217105-RcZ20wO3', info: '', photo: '2013217105-ONAZZRmW', wish: '2013217105-tuDQNGNs', gift: '2013217105-Klormx6p', map: '' };
 
 /* ---------- entry points ---------- */
 

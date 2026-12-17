@@ -10,7 +10,8 @@
 
   // LIFF แยกหน้า: สร้าง LIFF app ใน LINE Developers หน้าละ 1 ตัว (Endpoint URL = หน้านั้นตรงๆ) แล้วใส่ LIFF ID ที่นี่
   // ว่างไว้ = ใช้ LIFF ตัวหลักแบบเดิม (เปิดหน้าผ่าน index.html 2 รอบ) / ต้องตรงกับ LIFF_PAGE ใน apps-script/code.gs
-  WL.LIFF = { seat: '', info: '', photo: '', wish: '', gift: '', map: '' };
+  // LIFF แยกหน้า (สร้าง 17 ธ.ค. 2569): info / map ว่างไว้ เพราะปุ่มใน Rich Menu ตอบเป็นการ์ด Flex แทนหน้า LIFF
+  WL.LIFF = { seat: '2013217105-RcZ20wO3', info: '', photo: '2013217105-ONAZZRmW', wish: '2013217105-tuDQNGNs', gift: '2013217105-Klormx6p', map: '' };
 
   WL.liffId = function (page) {
     return WL.LIFF[page] || WL.LIFF_DEFAULT;
