@@ -81,7 +81,8 @@
       if (WL.isLiffPrimary()) return; // LIFF กำลังพาไปหน้าจริง
       if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
       resolveLiff();
-      var r = await WL.post({ action: 'init', idToken: liff.getIDToken() }, { retryNet: true });
+      // lite = ขอแค่ข้อมูลของฉัน (หน้านี้ไม่ใช้รายชื่อแขกทั้งหมด ~28 KB)
+      var r = await WL.post({ action: 'init', lite: true, idToken: liff.getIDToken() }, { retryNet: true });
       if (!r || !r.ok) {
         if (r && r.error === 'auth') { liff.logout(); liff.login({ redirectUri: location.href }); return; }
         if (!passed) showLoader(r && r.error === 'busy' ? WL.BUSY_TEXT : 'เปิดหน้านี้ไม่สำเร็จ ลองปิดแล้วเปิดใหม่อีกครั้ง');

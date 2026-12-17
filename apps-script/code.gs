@@ -7,6 +7,8 @@
  * v11: ล้างแคชทั้งระบบด้วยเลขเวอร์ชัน (resetAllCaches / resetTestRegistrations / admin_tasks reset_cache, reset_registrations)
  * v12: ชื่อที่มีคนยืนยันแล้วไม่ขึ้นในหน้าลงทะเบียน (init ส่ง taken) / ยืนยันชื่อซ้ำกับบัญชีอื่นไม่ได้ (error 'taken')
  *      บันทึกชื่อใหม่ที่ตรงกับชื่อที่มีคนยืนยันแล้ว → who_is บอกว่าอาจเป็นคนเดียวกับ guest_id ไหน
+ * v13 (QA รอบ 2): วันที่จากชีตส่งเป็น 'yyyy-MM-dd HH:mm' / init แบบเบา (lite) สำหรับหน้าที่ไม่ต้องใช้รายชื่อ
+ *      จำการลงทะเบียน (lnk) 1 ชม. / ปุ่มเมนูในบัตรที่นั่งเป็นการ์ด Flex / gifts.channel = bank_transfer
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
  *
  * ข้อมูลหลักอยู่ในแท็บ guests (แถวละ 1 คน) คอลัมน์ที่ใช้:
@@ -31,6 +33,7 @@ const GIFT_MAX_BYTES = 3 * 1024 * 1024; // สลิปไม่เกิน 3 M
 const GIFT_MAX_AMOUNT = 10000000;
 const PHOTO_LIMIT_PER_USER = 30; // รูปที่แขก 1 บัญชีไลน์อัปโหลดได้ทั้งหมด
 const QR_STATUS = { found: 1, not_found: 1, not_slip: 1 }; // ผลอ่าน QR สลิปจากหน้า gift
+const LINK_CACHE_SEC = 3600; // จำว่าบัญชีไลน์ไหนผูกกับแขกคนไหน 1 ชม. (ลงทะเบียน/ยกเลิก/reset ล้างให้เอง ถ้าแก้ line_links ในชีตเอง สั่ง reset_cache)
 const TAKEN_CACHE_SEC = 300; // ชื่อที่มีคนยืนยันแล้ว (แก้ status ใน line_links เองแล้วอัปเดตภายในเวลานี้)
 const TOKEN_CACHE_SEC = 21600; // จำผลตรวจ ID token ได้นานสุด 6 ชม. (เพดานของ CacheService) และไม่เกินเวลาหมดอายุจริงของ token
 const LOCK_WAIT_MS = 20000; // รอคิว lock ได้นานสุดเท่านี้ ถ้าไม่ได้ตอบ 'busy'
@@ -66,6 +69,8 @@ function doPost(e) {
     switch (req.action) {
       case 'init':
         if (!rateLimit_(user.sub, 'init', 60, 600)) return json_({ ok: false, error: 'rate_limit' });
+        // lite = หน้าที่ใช้แค่ข้อมูลของฉัน (wish / photo / gift / info) ไม่ต้องส่งรายชื่อทั้งหมด ~28 KB
+        if (req.lite) return json_({ ok: true, me: meView_(user.sub), ver: cacheVer_() });
         return json_({ ok: true, me: meView_(user.sub), list: directory_(), taken: takenIds_(), ver: cacheVer_() });
       case 'register':
         return json_(register_(user, req.guest_id, req.nickname));
@@ -144,7 +149,7 @@ function linkedGuestId_(userId) {
     (l) => l.line_user_id === userId && l.status === 'active' && ids[String(l.guest_id)]
   )[0];
   const gid = link ? String(link.guest_id) : '-';
-  cache.put(key, gid, 300);
+  cache.put(key, gid, LINK_CACHE_SEC);
   return gid;
 }
 
@@ -382,7 +387,7 @@ function register_(user, guestId, nickname) {
     if (out.error === 'taken') CacheService.getScriptCache().remove(ck_('taken'));
     return { ok: false, error: out.error };
   }
-  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), guestId, 300); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
+  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), guestId, LINK_CACHE_SEC); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
   if (!out.already) CacheService.getScriptCache().remove(ck_('taken'));
   if (!out.already) {
     audit_(user.sub, 'register', guestId);
@@ -446,7 +451,7 @@ function registerNew_(user, name, dupOf) {
   } catch (e) {
     cache.remove(ck_('dir'));
   }
-  cache.put(ck_('lnk:' + user.sub), out.gid, 300);
+  cache.put(ck_('lnk:' + user.sub), out.gid, LINK_CACHE_SEC);
   audit_(user.sub, 'register_new', out.gid + ' ' + nm);
   logRows_(user, [['seat', 'register_new', out.gid + ' | ' + nm]]);
   return { ok: true, me: meView_(user.sub) };
@@ -460,7 +465,7 @@ function unregister_(user) {
     return { ok: true, n: L.active.length };
   });
   if (!out.ok) return out;
-  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), '-', 300);
+  CacheService.getScriptCache().put(ck_('lnk:' + user.sub), '-', LINK_CACHE_SEC);
   CacheService.getScriptCache().remove(ck_('taken')); // ชื่อเดิมกลับมาให้คนอื่นค้นหาเจอ
   audit_(user.sub, 'unregister', out.n + ' link');
   logRows_(user, [['seat', 'unregister', '']]);
@@ -721,7 +726,7 @@ function welcomeBubble_() {
         placeRow_(WEDDING.church, C.church),
         placeRow_(WEDDING.hotel, C.gold),
         { type: 'separator', color: C.line },
-        txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ เมนู อัลบั้มรูป และส่งคำอวยพร', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
+        txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ อัลบั้มรูป และส่งคำอวยพร (เมนูงานเลี้ยงและแผนที่ กดดูจากเมนูด้านล่างได้เลย)', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
       ],
     },
     footer: {
@@ -994,7 +999,13 @@ function seatFlex_(me) {
         contents: [
           btn_('นำทางไปงานเลี้ยง', mapUrl_(WEDDING.hotel), true),
           btn_('นำทางไปโบสถ์', mapUrl_(WEDDING.church), false),
-          btn_('ตารางงานและเมนู', liffUrl_('info'), false),
+          {
+            type: 'button',
+            style: 'secondary',
+            color: C.soft,
+            height: 'sm',
+            action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info', displayText: CARD_BUTTONS.info },
+          },
         ],
       },
     },
@@ -1032,7 +1043,7 @@ function giftAdd_(user, req) {
       payer_name: g ? safe_(g.n) : '',
       amount: amount,
       slip_file_id: file.getId(),
-      channel: 'promptpay',
+      channel: 'bank_transfer', // โอนเข้าบัญชี (เทียบกับ statement หลังงาน)
       status: 'pending',
       note: '',
       created_at: now_(),
@@ -1267,7 +1278,7 @@ function readTable_(name) {
     .filter((r) => r.some((c) => c !== ''))
     .map((r) => {
       const o = {};
-      head.forEach((h, i) => (o[h] = r[i]));
+      head.forEach((h, i) => (o[h] = Object.prototype.toString.call(r[i]) === '[object Date]' ? fmtDate_(r[i]) : r[i]));
       return o;
     });
 }
@@ -1302,6 +1313,12 @@ function audit_(userId, action, result) {
 
 function now_() {
   return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss');
+}
+
+// ชีตแปลงข้อความเวลา (now_) เป็นค่าวันที่ตอนบันทึก → อ่านกลับมาเป็น Date ต้องแปลงเป็นข้อความก่อนส่งให้หน้าเว็บ
+// (ไม่งั้นแขกจะเห็น "Thu Dec 17 2026 03:00:00 GMT+0700 ...")
+function fmtDate_(d) {
+  return Utilities.formatDate(d, TZ, 'yyyy-MM-dd HH:mm');
 }
 
 // จำกัดจำนวนครั้งต่อผู้ใช้ ภายใน sec วินาที

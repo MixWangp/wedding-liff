@@ -50,7 +50,7 @@
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
 </style>
-<script src="/wedding-liff/config.js?v=11" data-api></script>
+<script src="/wedding-liff/config.js?v=12" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -131,17 +131,20 @@ let flushTimer = null;
 function track(event, detail) {
   QUEUE.push({ page: PAGE, event: event, detail: detail || '' });
   clearTimeout(flushTimer);
-  flushTimer = setTimeout(flush, 3000);
+  flushTimer = setTimeout(() => flush(false), 3000);
 }
-function flush() {
+// ส่งแบบปกติระหว่างใช้งาน / keepalive เฉพาะตอนปิดหน้า
+// (เว็บวิวของแอป LINE ส่ง keepalive ผ่าน redirect ของ Apps Script ไม่ถึง → event เคยหายหมด)
+function flush(final) {
   if (!QUEUE.length) return;
+  clearTimeout(flushTimer);
   const events = QUEUE.splice(0, 20);
   try {
-    WL.post({ action: 'log', idToken: liff.getIDToken(), events: events }, { keepalive: true }).catch(() => {});
+    WL.post({ action: 'log', idToken: liff.getIDToken(), events: events }, { keepalive: !!final }).catch(() => {});
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
-window.addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); });
+window.addEventListener('pagehide', () => flush(true));
 
 /* ---------- pieces ---------- */
 
@@ -414,12 +417,23 @@ async function registerNew(typed, dup) {
 async function unregister() {
   if (!confirm('เลือกชื่อใหม่ใช่ไหม? (จะยกเลิกการยืนยันตัวตนครั้งก่อน)')) return;
   show(msg('กำลังบันทึก…'));
+  const c = loadCache();
   try {
-    const c = loadCache();
-    await api('unregister');
+    const r = await api('unregister');
+    // เซิร์ฟเวอร์ยังไม่ได้ยกเลิก (คนใช้เยอะ / กดบ่อยเกิน) → คงหน้าเดิมไว้ ไม่งั้นเลือกชื่อใหม่แล้วจะเจอ "ยืนยันตัวตนไว้แล้ว"
+    if (!r.ok) {
+      show(msg(errText(r.error), true));
+      if (c && c.me) setTimeout(() => renderHome(c.me), 2500);
+      return;
+    }
     if (c && c.me) markTaken(c.me.guest_id, false); // ชื่อเดิมกลับมาให้เลือกได้ทันที
     saveCache(LIST, null);
-  } catch (e) { if (e.message === 'auth') return; }
+  } catch (e) {
+    if (e.message === 'auth') return;
+    show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true));
+    if (c && c.me) setTimeout(() => renderHome(c.me), 2500);
+    return;
+  }
   renderRegister();
 }
 
@@ -470,6 +484,6 @@ function saveCache(list, me, ver) {
   }
 })();
 </script>
-<script src="/wedding-liff/nav.js?v=11"></script>
+<script src="/wedding-liff/nav.js?v=12"></script>
 </body>
 </html>
