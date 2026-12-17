@@ -474,9 +474,10 @@ function setupRichMenus() {
   const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
   const xs = [0, 834, 1667], ws = [834, 833, 833];
   // ปุ่ม "แผนที่" ส่ง postback ให้ webhook ตอบเป็น Flex การ์ดแผนที่ (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
+  // displayText = ขึ้นคำว่า "แผนที่" ในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
   const areas = pages.map((p, i) => ({
     bounds: { x: xs[i % 3], y: Math.floor(i / 3) * 843, width: ws[i % 3], height: 843 },
-    action: p === 'map' ? { type: 'postback', label: labels[i], data: 'action=map' } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
+    action: p === 'map' ? { type: 'postback', label: labels[i], data: 'action=map', displayText: 'แผนที่' } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
     { size: { width: 2500, height: 1686 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
