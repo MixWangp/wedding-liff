@@ -472,15 +472,16 @@ function setupRichMenus() {
 
   const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
   const labels = ['โต๊ะของฉัน', 'เมนูงานเลี้ยง', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
-  const xs = [0, 834, 1667], ws = [834, 833, 833];
+  // ขนาดเตี้ย (compact) 2500×843: 2 แถว × 3 ปุ่ม แต่ละปุ่มสูง ~421 px (รูปแบบเดิมแบบสูงเก็บไว้ที่ richmenu/main-large.png)
+  const xs = [0, 834, 1667], ws = [834, 833, 833], ys = [0, 421], hs = [421, 422];
   // ปุ่มใน CARD_BUTTONS (ใส่ซอง, แผนที่) ส่ง postback ให้ webhook ตอบเป็น Flex การ์ด (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
   // displayText = ขึ้นคำนั้นในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
   const areas = pages.map((p, i) => ({
-    bounds: { x: xs[i % 3], y: Math.floor(i / 3) * 843, width: ws[i % 3], height: 843 },
+    bounds: { x: xs[i % 3], y: ys[Math.floor(i / 3)], width: ws[i % 3], height: hs[Math.floor(i / 3)] },
     action: CARD_BUTTONS[p] ? { type: 'postback', label: labels[i], data: 'action=' + p, displayText: CARD_BUTTONS[p] } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
-    { size: { width: 2500, height: 1686 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
+    { size: { width: 2500, height: 843 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
     SITE_BASE + '/richmenu/main.png?v=' + Date.now() // ?v= กันได้รูปเก่าจากแคชของ GitHub Pages
   );
   props_().setProperty('RICHMENU_MAIN', main);
