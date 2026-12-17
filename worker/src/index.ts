@@ -10,7 +10,7 @@
  *
  * ทางสำรอง: เปลี่ยน Webhook URL ใน LINE กลับเป็น URL ของ Apps Script ระบบเดิมยังตอบได้ครบ
  */
-import { welcomeFlex, mapsFlex, giftFlex, menuFlex } from "./flex.js";
+import { welcomeFlex, mapsFlex, giftFlex, menuFlex, QUICK_REPLY } from "./flex.js";
 
 interface Env {
 	LINE_CHANNEL_SECRET: string;
@@ -38,8 +38,11 @@ type LineEvent = any;
 function classify(ev: LineEvent): { kind: Kind; via: string } | null {
 	if (!ev || !ev.replyToken || !ev.source || ev.source.type !== "user") return null;
 	if (ev.type === "follow") return { kind: "follow", via: "" };
-	if (ev.type === "postback" && ev.postback && POSTBACK[ev.postback.data]) {
-		return { kind: POSTBACK[ev.postback.data], via: "richmenu" };
+	if (ev.type === "postback" && ev.postback) {
+		// 'action=map' (Rich Menu / ปุ่มในการ์ด) หรือ 'action=map&src=qr' (ปุ่มลอย)
+		const q = new URLSearchParams(String(ev.postback.data || ""));
+		const kind = POSTBACK["action=" + (q.get("action") || "")];
+		if (kind) return { kind, via: q.get("src") === "qr" ? "quickreply" : "richmenu" };
 	}
 	if (ev.type === "message" && ev.message && ev.message.type === "text") {
 		const t = String(ev.message.text || "").replace(/\s+/g, "");
@@ -88,8 +91,6 @@ async function getMenu(env: Env, ctx: ExecutionContext): Promise<MenuItem[]> {
 }
 
 /* ---------- LINE API ---------- */
-// ปุ่มลอย (Quick Reply) "โต๊ะของฉัน" ติดไปกับทุกการ์ดที่ตอบ (ให้ตรงกับ QUICK_REPLY ใน apps-script/code.gs)
-const QUICK_REPLY = { items: [{ type: "action", action: { type: "message", label: "โต๊ะของฉัน", text: "โต๊ะของฉัน" } }] };
 
 async function reply(env: Env, replyToken: string, messages: unknown[]): Promise<void> {
 	const withQr = messages.map((m, i) => (i === messages.length - 1 ? Object.assign({}, m, { quickReply: QUICK_REPLY }) : m));

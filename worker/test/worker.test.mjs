@@ -43,9 +43,17 @@ const e1 = ev({ type: "postback", postback: { data: "action=map" } });
 r = await send({ events: [e1] });
 assert.equal(replies().length, 1); assert.equal(replies()[0].body.messages[0].altText.startsWith("แผนที่"), true);
 assert.equal(replies()[0].body.replyToken, e1.replyToken); assert.equal(replies()[0].auth, "Bearer tok");
-assert.equal(replies()[0].body.messages[0].quickReply.items[0].action.text, "โต๊ะของฉัน"); console.log("PASS quick reply 'โต๊ะของฉัน' attached");
+const qr = replies()[0].body.messages[0].quickReply.items.map((i) => i.action.label);
+assert.deepEqual(qr, ["โต๊ะของฉัน", "เมนูงานเลี้ยง", "แผนที่"]); console.log("PASS quick reply 3 buttons attached:", qr.join(" | "));
 assert.deepEqual(forwards()[0].body.handled, { [e1.webhookEventId]: "map|richmenu" });
 assert.equal(forwards()[0].body.sig, sign(forwards()[0].body.raw)); console.log("PASS map postback -> map card + forwarded (signed raw) for log");
+
+const qmap = ev({ type: "postback", postback: { data: "action=map&src=qr" } });
+r = await send({ events: [qmap] });
+assert.equal(replies()[0].body.messages[0].altText.startsWith("แผนที่"), true);
+assert.deepEqual(forwards()[0].body.handled, { [qmap.webhookEventId]: "map|quickreply" }); console.log("PASS quick reply 'แผนที่' (postback src=qr) -> map card, logged as quickreply");
+r = await send({ events: [ev({ type: "postback", postback: { data: "action=nope&src=qr" } })] });
+assert.equal(replies().length, 0); console.log("PASS unknown postback -> no Worker reply");
 
 r = await send({ events: [ev({ type: "message", message: { type: "text", text: "ใส่ ซอง" } })] });
 assert.equal(replies()[0].body.messages[0].altText.startsWith("ใส่ซอง"), true); console.log("PASS text 'ใส่ ซอง' -> gift card");

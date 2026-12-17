@@ -275,3 +275,14 @@ function menuFlex_(menu) {
 }
 
 export { welcomeFlex_ as welcomeFlex, mapsFlex_ as mapsFlex, giftFlex_ as giftFlex, menuFlex_ as menuFlex, liffUrl_ as liffUrl };
+
+// ปุ่มลอย (Quick Reply) ติดไปกับทุกการ์ดที่ตอบ (ต้องตรงกับ QUICK_REPLY ใน apps-script/code.gs — test/flex-same.mjs ตรวจให้)
+// โต๊ะของฉัน = ข้อความ → Apps Script ตอบบัตรที่นั่ง / เมนูงานเลี้ยง, แผนที่ = postback → Worker ตอบเอง
+export const QUICK_REPLY = {
+  items: [
+    { type: "action", action: { type: "message", label: "โต๊ะของฉัน", text: "โต๊ะของฉัน" } },
+    { type: "action", action: { type: "postback", label: "เมนูงานเลี้ยง", data: "action=info&src=qr", displayText: "เมนูงานเลี้ยง" } },
+    { type: "action", action: { type: "postback", label: "แผนที่", data: "action=map&src=qr", displayText: "แผนที่" } },
+  ],
+};
+

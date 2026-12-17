@@ -14,4 +14,5 @@ same("map", W.mapsFlex(), vm.runInContext("mapsFlex_()", ctx));
 same("gift", W.giftFlex(), vm.runInContext("giftFlex_()", ctx));
 same("menu", W.menuFlex(menu), vm.runInContext("menuFlex_()", ctx));
 same("menu-empty", W.menuFlex([]), (ctx.CacheService.getScriptCache = () => ({ get: () => "[]", put() {} }), vm.runInContext("menuFlex_()", ctx)));
+same("quickReply", W.QUICK_REPLY, vm.runInContext("QUICK_REPLY", ctx));
 console.log("flex-same: OK");

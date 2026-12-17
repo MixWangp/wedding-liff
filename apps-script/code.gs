@@ -524,22 +524,23 @@ function createMenu_(def, imageUrl) {
 
 // รันครั้งเดียว (หรือรันซ้ำเพื่อสร้างใหม่ — เมนูเก่าที่เคยสร้างจะถูกลบให้)
 // สร้างเมนู 6 ปุ่มชุดเดียว แล้วตั้งเป็นเมนูเริ่มต้นของทุกคน (ไม่สลับรายคนอีกต่อไป)
+const RICHMENU_H = 440; // ต้องตรงกับความสูงของ richmenu/main.png
 function setupRichMenus() {
   const list = JSON.parse(lineFetch_('get', LINE_API + '/richmenu/list').getContentText());
   (list.richmenus || []).forEach((m) => lineFetch_('delete', LINE_API + '/richmenu/' + m.richMenuId));
 
-  const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
-  const labels = ['ค้นหาโต๊ะ', 'เมนูงานเลี้ยง', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
-  // ขนาดเตี้ย (compact) 2500×843: 2 แถว × 3 ปุ่ม แต่ละปุ่มสูง ~421 px (รูปแบบเดิมแบบสูงเก็บไว้ที่ richmenu/main-large.png)
-  const xs = [0, 834, 1667], ws = [834, 833, 833], ys = [0, 421], hs = [421, 422];
+  // แถวเดียว 4 ปุ่ม 2500×RICHMENU_H (เมนูงานเลี้ยง / แผนที่ ย้ายไปเป็นปุ่มลอย Quick Reply แล้ว)
+  // รูปแบบเก่า 6 ปุ่ม 2 แถว เก็บไว้ที่ richmenu/main-6.png
+  const pages = ['seat', 'photo', 'wish', 'gift'];
+  const labels = ['ค้นหาโต๊ะ', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง'];
   // ปุ่มใน CARD_BUTTONS (ใส่ซอง, แผนที่) ส่ง postback ให้ webhook ตอบเป็น Flex การ์ด (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
   // displayText = ขึ้นคำนั้นในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
   const areas = pages.map((p, i) => ({
-    bounds: { x: xs[i % 3], y: ys[Math.floor(i / 3)], width: ws[i % 3], height: hs[Math.floor(i / 3)] },
+    bounds: { x: i * 625, y: 0, width: 625, height: RICHMENU_H },
     action: CARD_BUTTONS[p] ? { type: 'postback', label: labels[i], data: 'action=' + p, displayText: CARD_BUTTONS[p] } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
-    { size: { width: 2500, height: 843 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
+    { size: { width: 2500, height: RICHMENU_H }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
     SITE_BASE + '/richmenu/main.png?v=' + Date.now() // ?v= กันได้รูปเก่าจากแคชของ GitHub Pages
   );
   props_().setProperty('RICHMENU_MAIN', main);
@@ -646,36 +647,40 @@ function handleEvent_(ev) {
     return;
   }
 
-  // ปุ่ม "แผนที่" ใน Rich Menu (postback) หรือพิมพ์ "แผนที่" → การ์ดแผนที่ (Flex)
-  const isMapPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=map';
+  // postback จากปุ่ม: data = 'action=xxx' (Rich Menu / ปุ่มในการ์ด) หรือ 'action=xxx&src=qr' (ปุ่มลอย Quick Reply)
+  const pb = postback_(ev);
+  const pbVia = pb.src === 'qr' ? 'quickreply' : 'richmenu';
+
+  // ปุ่ม "แผนที่" (ปุ่มลอย postback) หรือพิมพ์ "แผนที่" → การ์ดแผนที่ (Flex)
+  const isMapPostback = pb.act === 'map';
   const isMapText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
     MAP_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
   if (isMapPostback || isMapText) {
     if (!rateLimit_(uid, 'mapcard', 20, 600)) return;
     reply_(ev.replyToken, [mapsFlex_()]);
-    logRows_(who, [['oa', 'map_card', isMapPostback ? 'richmenu' : 'text']]);
+    logRows_(who, [['oa', 'map_card', isMapPostback ? pbVia : 'text']]);
     return;
   }
 
-  // ปุ่ม "เมนูงานเลี้ยง" ใน Rich Menu (postback) หรือพิมพ์ "เมนู" → การ์ดเมนูอาหาร (Flex) เปิดดูได้โดยไม่ต้องลงทะเบียน
-  const isMenuPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=info';
+  // ปุ่ม "เมนูงานเลี้ยง" (ปุ่มลอย / ปุ่มในบัตรที่นั่ง) หรือพิมพ์ "เมนู" → การ์ดเมนูอาหาร (Flex) เปิดดูได้โดยไม่ต้องลงทะเบียน
+  const isMenuPostback = pb.act === 'info';
   const isMenuText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
     MENU_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
   if (isMenuPostback || isMenuText) {
     if (!rateLimit_(uid, 'menucard', 20, 600)) return;
     reply_(ev.replyToken, [menuFlex_()]);
-    logRows_(who, [['oa', 'menu_card', isMenuPostback ? 'richmenu' : 'text']]);
+    logRows_(who, [['oa', 'menu_card', isMenuPostback ? pbVia : 'text']]);
     return;
   }
 
   // ปุ่ม "ใส่ซอง" ใน Rich Menu (postback) หรือพิมพ์ "ใส่ซอง" / "เลขบัญชี" → การ์ดใส่ซอง (Flex)
-  const isGiftPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=gift';
+  const isGiftPostback = pb.act === 'gift';
   const isGiftText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
     GIFT_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
   if (isGiftPostback || isGiftText) {
     if (!rateLimit_(uid, 'giftcard', 20, 600)) return;
     reply_(ev.replyToken, [giftFlex_()]);
-    logRows_(who, [['oa', 'gift_card', isGiftPostback ? 'richmenu' : 'text']]);
+    logRows_(who, [['oa', 'gift_card', isGiftPostback ? pbVia : 'text']]);
     return;
   }
 
@@ -689,9 +694,24 @@ function handleEvent_(ev) {
   }
 }
 
-// ปุ่มลอย (Quick Reply) เหนือแป้นพิมพ์ ติดไปกับทุกข้อความที่ OA ตอบ: กดแล้วแขกส่ง "โต๊ะของฉัน" → ได้บัตรที่นั่ง
-// (ต้องตรงกับ QUICK_REPLY ใน worker/src/index.ts)
-const QUICK_REPLY = { items: [{ type: 'action', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } }] };
+// 'action=map&src=qr' → { act: 'map', src: 'qr' }
+function postback_(ev) {
+  if (!ev || ev.type !== 'postback' || !ev.postback) return { act: '', src: '' };
+  const q = {};
+  String(ev.postback.data || '').split('&').forEach((kv) => { const i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = kv.slice(i + 1); });
+  return { act: q.action || '', src: q.src || '' };
+}
+
+// ปุ่มลอย (Quick Reply) เหนือแป้นพิมพ์ ติดไปกับทุกข้อความที่ OA ตอบ
+// โต๊ะของฉัน = ส่งข้อความ → Apps Script ตอบบัตรที่นั่ง / เมนูงานเลี้ยง, แผนที่ = postback → Cloudflare Worker ตอบการ์ดทันที
+// (ต้องตรงกับ QUICK_REPLY ใน worker/src/index.ts — test/flex-same.mjs ตรวจให้)
+const QUICK_REPLY = {
+  items: [
+    { type: 'action', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } },
+    { type: 'action', action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info&src=qr', displayText: 'เมนูงานเลี้ยง' } },
+    { type: 'action', action: { type: 'postback', label: 'แผนที่', data: 'action=map&src=qr', displayText: 'แผนที่' } },
+  ],
+};
 function withQuickReply_(messages) {
   if (!messages.length) return messages;
   const out = messages.slice();
