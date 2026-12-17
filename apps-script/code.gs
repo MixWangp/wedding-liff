@@ -471,7 +471,7 @@ function setupRichMenus() {
   (list.richmenus || []).forEach((m) => lineFetch_('delete', LINE_API + '/richmenu/' + m.richMenuId));
 
   const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
-  const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
+  const labels = ['โต๊ะของฉัน', 'เมนูงานเลี้ยง', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
   const xs = [0, 834, 1667], ws = [834, 833, 833];
   // ปุ่มใน CARD_BUTTONS (ใส่ซอง, แผนที่) ส่ง postback ให้ webhook ตอบเป็น Flex การ์ด (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
   // displayText = ขึ้นคำนั้นในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
@@ -502,8 +502,11 @@ function setupRichMenus() {
 const SEAT_WORDS = { 'โต๊ะ': 1, 'โต๊ะของฉัน': 1, 'ดูโต๊ะ': 1, 'โต๊ะไหน': 1, 'นั่งโต๊ะไหน': 1 };
 const MAP_WORDS = { 'แผนที่': 1, 'แผนที่งาน': 1, 'ดูแผนที่': 1, 'นำทาง': 1, 'ไปงานยังไง': 1 };
 const GIFT_WORDS = { 'ใส่ซอง': 1, 'เลขบัญชี': 1, 'โอนเงิน': 1, 'ซอง': 1 };
-// ปุ่ม Rich Menu ที่ตอบเป็นการ์ด Flex แทนการเปิดหน้า LIFF: หน้า → คำที่ขึ้นในแชทตอนกด
-const CARD_BUTTONS = { gift: 'ใส่ซอง', map: 'แผนที่' };
+const MENU_WORDS = { 'เมนู': 1, 'เมนูอาหาร': 1, 'เมนูงานเลี้ยง': 1, 'อาหาร': 1, 'รายการอาหาร': 1 };
+const PARTY_START = '17:00 น.'; // เวลางานเลี้ยงเริ่ม (แสดงบนการ์ดเมนู)
+const MENU_CACHE_SEC = 600; // แก้แท็บ menu แล้วการ์ดอัปเดตภายในเวลานี้ (warm_ รีเฟรชทุก 5 นาที)
+// ปุ่ม Rich Menu ที่ตอบเป็นการ์ด Flex แทนการเปิดหน้า LIFF: หน้า → คำที่ขึ้นในแชทตอนกด (info = เมนูงานเลี้ยง)
+const CARD_BUTTONS = { info: 'เมนูงานเลี้ยง', gift: 'ใส่ซอง', map: 'แผนที่' };
 // บัญชีรับซอง (ให้ตรงกับหน้า gift)
 const BANK = { name: 'ธนาคารกสิกรไทย', accName: 'นาย ชนวิชญ์ หวังภุชเคนทร์', accNo: '6622132832', accShow: '662-2-13283-2', logo: SITE_BASE + '/gift/kbank-icon.png' };
 
@@ -549,6 +552,17 @@ function handleEvent_(ev) {
     if (!rateLimit_(uid, 'mapcard', 20, 600)) return;
     reply_(ev.replyToken, [mapsFlex_()]);
     logRows_(who, [['oa', 'map_card', isMapPostback ? 'richmenu' : 'text']]);
+    return;
+  }
+
+  // ปุ่ม "เมนูงานเลี้ยง" ใน Rich Menu (postback) หรือพิมพ์ "เมนู" → การ์ดเมนูอาหาร (Flex) เปิดดูได้โดยไม่ต้องลงทะเบียน
+  const isMenuPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=info';
+  const isMenuText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
+    MENU_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
+  if (isMenuPostback || isMenuText) {
+    if (!rateLimit_(uid, 'menucard', 20, 600)) return;
+    reply_(ev.replyToken, [menuFlex_()]);
+    logRows_(who, [['oa', 'menu_card', isMenuPostback ? 'richmenu' : 'text']]);
     return;
   }
 
@@ -674,6 +688,79 @@ function welcomeBubble_() {
       contents: [
         btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
       ],
+    },
+  };
+}
+
+// รายการอาหารจากแท็บ menu (คอลัมน์ no, dish, note, show) เรียงตาม no ซ่อนแถวที่ show = FALSE
+// จำไว้ในแคช MENU_CACHE_SEC วินาที (warm_ รีเฟรชให้ทุก 5 นาที)
+function readMenu_(fresh) {
+  const cache = CacheService.getScriptCache();
+  if (!fresh) {
+    const hit = cache.get(ck_('menu'));
+    if (hit) return JSON.parse(hit);
+  }
+  let list = [];
+  try {
+    list = readTable_('menu')
+      .filter((r) => String(r.dish || '').trim() && String(r.show).toUpperCase() !== 'FALSE')
+      .map((r) => ({ no: Number(r.no) || 999, dish: String(r.dish).trim(), note: String(r.note || '').trim() }))
+      .sort((a, b) => a.no - b.no)
+      .slice(0, 20);
+  } catch (e) {} // ไม่มีแท็บ menu → การ์ดแจ้งว่าเมนูจะประกาศเร็วๆ นี้
+  try {
+    cache.put(ck_('menu'), JSON.stringify(list), MENU_CACHE_SEC);
+  } catch (e) {}
+  return list;
+}
+
+// การ์ดเมนูงานเลี้ยง: เวลาเริ่มงานด้านบน + รายการอาหารเรียงเลข
+function menuFlex_() {
+  const menu = readMenu_();
+  const items = menu.length
+    ? menu.map((m, i) => ({
+        type: 'box',
+        layout: 'horizontal',
+        spacing: 'md',
+        contents: [
+          {
+            type: 'box',
+            layout: 'vertical',
+            width: '26px',
+            height: '26px',
+            cornerRadius: '13px',
+            backgroundColor: C.goldBg,
+            justifyContent: 'center',
+            contents: [txt_(String(i + 1), { size: 'xs', weight: 'bold', color: C.gold, align: 'center' })],
+          },
+          {
+            type: 'box',
+            layout: 'vertical',
+            flex: 1,
+            contents: [txt_(m.dish, { size: 'sm', weight: 'bold', color: C.ink, wrap: true })].concat(
+              m.note ? [txt_(m.note, { size: 'xs', color: C.muted, wrap: true })] : []
+            ),
+          },
+        ],
+      }))
+    : [txt_('เมนูจะประกาศเร็วๆ นี้', { size: 'sm', color: C.muted, align: 'center' })];
+  return {
+    type: 'flex',
+    altText: 'เมนูงานเลี้ยง ' + WEDDING.couple + ' · งานเลี้ยงเริ่ม ' + PARTY_START,
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: C.goldBg,
+        paddingAll: '20px',
+        contents: [
+          txt_('งานเลี้ยงเริ่ม ' + PARTY_START, { size: 'md', weight: 'bold', color: C.gold, align: 'center' }),
+          txt_('เมนูงานเลี้ยง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+        ],
+      },
+      body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: items },
     },
   };
 }
@@ -1264,6 +1351,9 @@ function warm_() {
   const list = readGuests_().map(compact_);
   try {
     cache.put(ck_('dir'), JSON.stringify(list), DIRECTORY_CACHE_SEC);
+  } catch (e) {}
+  try {
+    readMenu_(true); // รีเฟรชเมนูในแคช (แก้แท็บ menu แล้วการ์ดอัปเดตภายใน ~5 นาที)
   } catch (e) {}
   try {
     runAdminTasks_();
