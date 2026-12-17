@@ -7,6 +7,8 @@
  * v11: ล้างแคชทั้งระบบด้วยเลขเวอร์ชัน (resetAllCaches / resetTestRegistrations / admin_tasks reset_cache, reset_registrations)
  * v12: ชื่อที่มีคนยืนยันแล้วไม่ขึ้นในหน้าลงทะเบียน (init ส่ง taken) / ยืนยันชื่อซ้ำกับบัญชีอื่นไม่ได้ (error 'taken')
  *      บันทึกชื่อใหม่ที่ตรงกับชื่อที่มีคนยืนยันแล้ว → who_is บอกว่าอาจเป็นคนเดียวกับ guest_id ไหน
+ * v14: รับ webhook ผ่าน Cloudflare Worker (worker/) — Worker ตอบการ์ดตายตัวเอง แล้วส่งต่อเหตุการณ์มาพร้อมลายเซ็นเดิมของ LINE
+ *      Apps Script ตรวจลายเซ็นด้วย Script Property LINE_CHANNEL_SECRET → บันทึก log / ตอบบัตรที่นั่ง · doGet?action=menu ส่งเมนูให้ Worker
  * v13 (QA รอบ 2): วันที่จากชีตส่งเป็น 'yyyy-MM-dd HH:mm' / init แบบเบา (lite) สำหรับหน้าที่ไม่ต้องใช้รายชื่อ
  *      จำการลงทะเบียน (lnk) 1 ชม. / ปุ่มเมนูในบัตรที่นั่งเป็นการ์ด Flex / gifts.channel = bank_transfer
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
@@ -48,7 +50,10 @@ const LIFF_PAGE = { seat: '2013217105-RcZ20wO3', info: '', photo: '2013217105-ON
 
 /* ---------- entry points ---------- */
 
-function doGet() {
+function doGet(e) {
+  // Cloudflare Worker ดึงรายการอาหาร (แท็บ menu) ไปเก็บไว้ตอบการ์ดเมนู (ข้อมูลไม่ลับ เปิดได้)
+  const action = e && e.parameter ? String(e.parameter.action || '') : '';
+  if (action === 'menu') return json_({ ok: true, items: readMenu_() });
   return json_({ ok: true, service: 'wedding-api', time: now_() });
 }
 
@@ -60,7 +65,10 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad_request' });
   }
 
-  // คำขอจาก LINE (webhook) มี events มาด้วย → ตอบกลับด้วย Flex (reply ไม่เสียโควตาข้อความ)
+  // เหตุการณ์ที่ Cloudflare Worker ส่งต่อมา (raw = body เดิมจาก LINE, sig = ลายเซ็นเดิม, handled = ที่ Worker ตอบแล้ว)
+  if (req && typeof req.raw === 'string' && req.sig) return json_(webhookFromWorker_(req));
+
+  // คำขอจาก LINE โดยตรง (ทางสำรอง: ตอนชี้ Webhook URL กลับมาที่ Apps Script) → ตอบกลับด้วย Flex เองทั้งหมด
   if (req && Array.isArray(req.events)) return json_(webhook_(req));
 
   const user = verifyIdToken_(req.idToken);
@@ -576,6 +584,48 @@ function webhook_(body) {
       handleEvent_(ev);
     } catch (err) {
       audit_(ev && ev.source ? String(ev.source.userId || '-') : '-', 'webhook', 'error: ' + err);
+    }
+  });
+  return { ok: true };
+}
+
+// ลายเซ็น LINE = base64(HMAC-SHA256(channel secret, body เดิม)) ตั้ง Script Property LINE_CHANNEL_SECRET ไว้ก่อน
+function lineSignatureOk_(raw, sig) {
+  const secret = props_().getProperty('LINE_CHANNEL_SECRET');
+  if (!secret || !sig) return false;
+  const mac = Utilities.computeHmacSha256Signature(raw, secret, Utilities.Charset.UTF_8);
+  return Utilities.base64Encode(mac) === String(sig);
+}
+
+// การ์ดที่ Worker ตอบแล้ว → ชื่อ event ใน wedding_activity (ให้ตรงกับตอน Apps Script ตอบเอง)
+const WORKER_LOG = { follow: 'follow', map: 'map_card', gift: 'gift_card', menu: 'menu_card' };
+
+// Worker ส่งต่อมา: ตรวจลายเซ็นซ้ำ แล้ว (1) ที่ Worker ตอบแล้ว → บันทึก log อย่างเดียว (2) ที่เหลือ → ตอบเอง (บัตรที่นั่ง)
+function webhookFromWorker_(req) {
+  if (!lineSignatureOk_(req.raw, req.sig)) {
+    audit_('-', 'webhook', 'bad_signature (worker)');
+    return { ok: false, error: 'bad_signature' };
+  }
+  let body;
+  try {
+    body = JSON.parse(req.raw);
+  } catch (e) {
+    return { ok: false, error: 'bad_request' };
+  }
+  const handled = req.handled && typeof req.handled === 'object' ? req.handled : {};
+  (body.events || []).slice(0, 20).forEach((ev) => {
+    const uid = ev && ev.source ? String(ev.source.userId || '') : '';
+    try {
+      const h = String(handled[String((ev && ev.webhookEventId) || '')] || '');
+      if (!h) {
+        handleEvent_(ev);
+        return;
+      }
+      if (!uid) return;
+      const parts = h.split('|');
+      logRows_({ sub: uid, name: '' }, [['oa', WORKER_LOG[parts[0]] || String(parts[0]).slice(0, 20), parts[1] || '']]);
+    } catch (err) {
+      audit_(uid || '-', 'webhook', 'error: ' + err);
     }
   });
   return { ok: true };

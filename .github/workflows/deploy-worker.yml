@@ -1,0 +1,56 @@
+name: Deploy Cloudflare Worker
+
+# deploy อัตโนมัติเมื่อแก้โฟลเดอร์ worker/ (หรือ code.gs ที่ต้องมีการ์ดตรงกับ Worker)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "apps-script/code.gs"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+      LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check GitHub secrets
+        run: |
+          missing=0
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID LINE_CHANNEL_SECRET LINE_CHANNEL_TOKEN; do
+            if [ -z "${!v}" ]; then echo "::error::ยังไม่ได้ใส่ GitHub secret: $v"; missing=1; fi
+          done
+          exit $missing
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - run: npm ci
+
+      - name: Cards match apps-script/code.gs
+        run: node test/flex-same.mjs
+
+      - name: Build + test
+        run: |
+          npx cf build
+          node test/worker.test.mjs
+
+      - name: Deploy
+        run: npx cf deploy --secrets-file deploy-secrets.env --message "GitHub ${GITHUB_SHA::7}"
