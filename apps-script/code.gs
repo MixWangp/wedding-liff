@@ -595,14 +595,14 @@ function placeRow_(p, color) {
 
 // Flex 1: การ์ดต้อนรับ (หลังเพิ่มเพื่อน)
 // Flex 1: การ์ดต้อนรับแบบเลื่อนได้ (carousel)
-// ใบแรก = การ์ดต้อนรับ + ปุ่มลงทะเบียน / เลื่อนไปทางขวา = การ์ดสถานที่ (โบสถ์, งานเลี้ยง) พร้อมปุ่มเปิด Google Maps
+// ใบแรก = การ์ดต้อนรับ + ปุ่มลงทะเบียน / เลื่อนไปทางขวา = การ์ดแผนที่ (โบสถ์ + งานเลี้ยงในใบเดียว) พร้อมปุ่มเปิด Google Maps แยกแต่ละที่
 function welcomeFlex_() {
   return {
     type: 'flex',
     altText: 'ยินดีต้อนรับสู่งานแต่ง ' + WEDDING.couple + ' ' + WEDDING.date,
     contents: {
       type: 'carousel',
-      contents: [welcomeBubble_(), venueBubble_(WEDDING.church, C.church, C.churchBg), venueBubble_(WEDDING.hotel, C.gold, C.goldBg)],
+      contents: [welcomeBubble_(), mapsBubble_()],
     },
   };
 }
@@ -648,15 +648,17 @@ function welcomeBubble_() {
   };
 }
 
-// การ์ดสถานที่ 1 แห่ง: ชื่อสถานที่ วัน เวลา และปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
-function venueBubble_(p, color, bg) {
-  const row = (label, value) => ({
+// การ์ดแผนที่: โบสถ์และงานเลี้ยงอยู่ในใบเดียว แต่ละที่มีปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
+function mapsBubble_() {
+  const place = (p, color) => ({
     type: 'box',
-    layout: 'baseline',
-    spacing: 'md',
+    layout: 'vertical',
+    spacing: 'sm',
     contents: [
-      txt_(label, { size: 'sm', color: C.muted, flex: 2 }),
-      txt_(value, { size: 'sm', color: C.ink, flex: 5, wrap: true }),
+      txt_(p.start + ' · ' + p.label, { size: 'sm', weight: 'bold', color: color }),
+      txt_(p.name, { size: 'lg', weight: 'bold', color: C.ink, wrap: true }),
+      txt_(p.time, { size: 'xs', color: C.muted }),
+      Object.assign(btn_('เปิด Google Maps', mapUrl_(p), true), { color: color, margin: 'md' }),
     ],
   });
   return {
@@ -665,25 +667,19 @@ function venueBubble_(p, color, bg) {
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: bg,
+      backgroundColor: C.goldBg,
       paddingAll: '20px',
       contents: [
-        txt_(p.label, { size: 'sm', weight: 'bold', color: color }),
-        txt_(p.name, { size: 'xl', weight: 'bold', color: C.ink, wrap: true, margin: 'sm' }),
+        txt_('แผนที่การเดินทาง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center' }),
+        txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
       ],
     },
     body: {
       type: 'box',
       layout: 'vertical',
-      spacing: 'md',
+      spacing: 'lg',
       paddingAll: '20px',
-      contents: [row('วันที่', WEDDING.date), row('เวลา', p.time)],
-    },
-    footer: {
-      type: 'box',
-      layout: 'vertical',
-      paddingAll: '16px',
-      contents: [btn_('เปิด Google Maps', mapUrl_(p), true)],
+      contents: [place(WEDDING.church, C.church), { type: 'separator', color: C.line }, place(WEDDING.hotel, C.gold)],
     },
   };
 }
