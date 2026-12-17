@@ -49,6 +49,14 @@
   .nf-t { font-weight: 700; margin: 4px 0 6px; }
   .nf-s { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
   .err { color: #b3402f; }
+  /* กล่องค้นหา: ลอยติดใต้ปุ่ม "กลับ" ตอนเลื่อน/เปิดคีย์บอร์ด จะได้เห็นผลลัพธ์ด้านล่างเสมอ */
+  .sbar { position: sticky; top: 60px; z-index: 50; box-shadow: 0 8px 14px -8px rgba(120,90,30,.28); }
+  .sbar.compact { padding: 8px 10px; }
+  .sbar.compact .step { display: none; }
+  .sbar.compact .row { margin-bottom: 8px; }
+  .sbar.compact button.seg { padding: 7px 8px; font-size: 14px; }
+  .sbar.compact input[type=search] { padding: 10px 12px; }
+  body.search-stuck::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 60px; background: var(--bg); z-index: 9000; }
 </style>
 <script src="/wedding-liff/config.js?v=14" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -91,7 +99,21 @@ function h(tag, props, ...kids) {
   kids.flat().forEach((c) => el.append(c));
   return el;
 }
-function show(...nodes) { app.replaceChildren(...nodes); }
+let SEARCH_SYNC = null; // อัปเดตสถานะกล่องค้นหาที่ลอยอยู่ (ถ้าหน้านี้มี)
+function show(...nodes) { app.replaceChildren(...nodes); if (SEARCH_SYNC) SEARCH_SYNC(); }
+window.addEventListener('scroll', () => { if (SEARCH_SYNC) SEARCH_SYNC(); }, { passive: true });
+// คีย์บอร์ดที่ไม่ย่อหน้าจอ (เช่น iPhone): เว้นที่ท้ายหน้าเท่าคีย์บอร์ด + ดันกล่องค้นหาตามจอที่เห็นจริง
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const onVV = () => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    app.style.paddingBottom = kb > 80 ? kb + 'px' : '';
+    const bar = document.querySelector('.sbar');
+    if (bar) bar.style.transform = vv.offsetTop > 1 && bar.classList.contains('compact') ? 'translateY(' + vv.offsetTop + 'px)' : '';
+  };
+  vv.addEventListener('resize', onVV);
+  vv.addEventListener('scroll', onVV);
+}
 function msg(text, isErr) { return h('p', { class: 'msg' + (isErr ? ' err' : '') }, text); }
 
 let READY; const readyP = new Promise((r) => { READY = r; });
@@ -298,8 +320,33 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
     out.replaceChildren(...nodes);
   }
 
+  // กล่องค้นหาลอยติดบน: sentinel อยู่เหนือกล่อง ถ้าเลื่อนผ่านแล้ว = ลอยอยู่ → ย่อกล่อง (ซ่อนคำอธิบาย ปุ่มฝั่งเล็กลง) ให้เหลือที่แสดงผลลัพธ์
+  const sentinel = h('div', { style: 'height:0' });
+  let focused = false;
+  const bar = h('div', { class: 'card sbar' },
+    h('p', { class: 'step' }, 'เลือกฝั่ง (ไม่เลือกก็ได้ จะค้นหาทั้งสองฝั่ง)'),
+    h('div', { class: 'row' }, btnBride, btnGroom),
+    input
+  );
+  function sync() {
+    const live = sentinel.isConnected;
+    const stuck = live && sentinel.getBoundingClientRect().top < 64;
+    document.body.classList.toggle('search-stuck', stuck);
+    bar.classList.toggle('compact', live && (focused || stuck));
+    if (!live) SEARCH_SYNC = null;
+  }
+  // เลื่อนหน้าให้กล่องค้นหาขึ้นไปอยู่บนสุด (ใต้ปุ่มกลับ) แล้วลอยติดไว้ เห็นรายชื่อด้านล่างทันที
+  function dock() {
+    if (!sentinel.isConnected) return;
+    out.style.minHeight = Math.max(0, window.innerHeight - 60 - bar.offsetHeight - 24) + 'px'; // กันหน้าสั้นจนเลื่อนไม่ถึง
+    const d = sentinel.getBoundingClientRect().top - 60;
+    if (d > 1) window.scrollBy({ top: d, behavior: 'smooth' });
+  }
+  input.addEventListener('focus', () => { focused = true; sync(); setTimeout(dock, 120); setTimeout(dock, 450); });
+  input.addEventListener('blur', () => { focused = false; setTimeout(sync, 150); });
   input.addEventListener('input', () => {
     run();
+    dock();
     // บันทึกคำค้นหลังหยุดพิมพ์ ~1.5 วินาที (ไม่บันทึกทุกตัวอักษร)
     clearTimeout(logTimer);
     logTimer = setTimeout(() => {
@@ -307,15 +354,9 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
       if (q.length >= 2) track('search', q + ' | พบ ' + lastCount);
     }, 1500);
   });
-  const el = h('div', {},
-    h('div', { class: 'card' },
-      h('p', { class: 'step' }, 'เลือกฝั่ง (ไม่เลือกก็ได้ จะค้นหาทั้งสองฝั่ง)'),
-      h('div', { class: 'row' }, btnBride, btnGroom),
-      input
-    ),
-    out
-  );
+  const el = h('div', {}, sentinel, bar, out);
   out.replaceChildren(msg(emptyHint));
+  SEARCH_SYNC = sync;
   return el;
 }
 
