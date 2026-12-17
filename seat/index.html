@@ -66,6 +66,19 @@ const RESULT_LIMIT = 30;
 const app = document.getElementById('app');
 const title = document.querySelector('h1');
 let LIST = []; // รายชื่อแขกทั้งหมด (ดึงมาครั้งเดียว แล้วค้นหาในเครื่อง)
+// guest_id ที่มีคนยืนยันตัวตนไปแล้ว: ซ่อนเฉพาะในหน้าลงทะเบียน (หน้าค้นหาโต๊ะญาติยังแสดงทุกชื่อ)
+let TAKEN = {};
+function setTaken(ids) {
+  TAKEN = {};
+  (ids || []).forEach((id) => { TAKEN[id] = 1; });
+  try { localStorage.setItem('wl_taken', JSON.stringify(Object.keys(TAKEN))); } catch (e) {}
+}
+function markTaken(id, on) {
+  const ids = Object.keys(TAKEN).filter((x) => x !== id);
+  if (on) ids.push(id);
+  setTaken(ids);
+}
+try { setTaken(JSON.parse(localStorage.getItem('wl_taken') || '[]')); } catch (e) {}
 
 // สร้าง element แบบปลอดภัย (ใช้ textContent เสมอ ไม่ใช้ innerHTML กับข้อมูลจากชีต)
 function h(tag, props, ...kids) {
@@ -100,6 +113,7 @@ function errText(code) {
     rate_limit: 'ทำรายการบ่อยเกินไป รอสักครู่แล้วลองใหม่',
     already_registered: 'บัญชีนี้ยืนยันตัวตนไว้แล้ว ถ้าเลือกผิดให้กด "ไม่ใช่ฉัน" ก่อน',
     guest_not_found: 'ไม่พบชื่อนี้ ลองค้นหาใหม่',
+    taken: 'ชื่อนี้มีผู้ยืนยันไปแล้ว ถ้าเป็นชื่อของคุณ กดบันทึกชื่อไว้ให้ทีมงานได้เลยค่ะ',
     bad_nickname: 'ชื่อเล่นต้องเป็นภาษาไทย ยาว 1-20 ตัวอักษร',
     not_registered: 'ยังไม่ได้ลงทะเบียน',
     busy: WL.BUSY_TEXT,
@@ -233,11 +247,13 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
     if (!q) return out.replaceChildren(msg(emptyHint));
     if (thaiOnly && !thaiOk(input.value)) return out.replaceChildren(msg('กรุณาพิมพ์ชื่อเล่นเป็นภาษาไทยเท่านั้น', true));
     const qc = core(q);
-    const exact = [], near = [];
+    const exact = [], near = [], dup = [];
+    const hideTaken = !!onNotFound; // มีปุ่มบันทึกชื่อ = หน้าลงทะเบียน → ซ่อนชื่อที่มีคนยืนยันแล้ว
     LIST.forEach((g) => {
       if (g.x) return; // แขกที่เพิ่มชื่อเอง ไม่แสดงในผลค้นหาของคนอื่น
       if (side && g.s !== side) return;
       const sc = matchGuest(g, q, qc);
+      if (hideTaken && TAKEN[g.id]) { if (sc === 0 || sc === 1) dup.push(g.id); return; }
       if (sc === 0 || sc === 1) exact.push([sc, g]);
       else if (sc > 1) near.push([sc, g]);
     });
@@ -247,6 +263,14 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
     lastCount = hits.length;
     if (!hits.length) {
       const typed = cleanNick(input.value);
+      // หน้าลงทะเบียน: ไม่บอกว่า "ไม่พบ" (แขกจะรู้สึกว่าไม่ได้รับเชิญ) ให้บันทึกชื่อไว้ แล้วทีมงานตรวจโต๊ะให้
+      if (onNotFound && thaiOk(typed)) {
+        return out.replaceChildren(h('div', { class: 'card nf' },
+          h('p', { class: 'nf-t' }, 'บันทึกชื่อ "' + typed + '" ไว้ให้ทีมงาน'),
+          h('p', { class: 'nf-s' }, 'ติดต่อทีมงาน เพื่อตรวจสอบโต๊ะให้ค่ะ'),
+          h('button', { onclick: () => onNotFound(typed, dup.slice(0, 3)) }, 'บันทึกชื่อ "' + typed + '"')
+        ));
+      }
       return out.replaceChildren(h('div', { class: 'card nf' },
         h('p', { class: 'nf-t' }, 'ไม่พบชื่อ "' + typed + '" ในรายชื่อ'),
         h('p', { class: 'nf-s' }, 'ลองพิมพ์ชื่ออื่นหรือสะกดใหม่อีกครั้ง ถ้ายังไม่พบ กรุณาติดต่อโต๊ะดูแลที่หน้างาน ทีมงานจะช่วยหาโต๊ะให้'),
@@ -355,7 +379,12 @@ async function register(g, typed) {
   show(msg('กำลังบันทึก…'));
   try {
     const r = await api('register', { guest_id: g.id, nickname: typed });
-    if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
+    if (!r.ok) {
+      if (r.error === 'taken') markTaken(g.id, true);
+      show(msg(errText(r.error), true));
+      return setTimeout(renderRegister, r.error === 'taken' ? 3000 : 2000);
+    }
+    markTaken(g.id, true);
     saveCache(LIST, r.me);
     await askSeatCard();
     if (NEXT) { show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
@@ -365,18 +394,18 @@ async function register(g, typed) {
   }
 }
 
-async function registerNew(typed) {
+async function registerNew(typed, dup) {
   if (!thaiOk(typed)) { alert('กรุณาพิมพ์ชื่อเป็นภาษาไทยเท่านั้น'); return; }
-  if (!confirm('บันทึกชื่อ "' + typed + '" เป็นแขกในรายชื่อใช่ไหม?\nทีมงานจะตรวจสอบให้ และให้คุณติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ')) return;
+  if (!confirm('บันทึกชื่อ "' + typed + '" ไว้ให้ทีมงานใช่ไหม?\nกรุณาติดต่อทีมงานเพื่อตรวจสอบโต๊ะค่ะ')) return;
   show(msg('กำลังบันทึก…'));
   try {
-    const r = await api('register_new', { name: typed });
+    const r = await api('register_new', { name: typed, dup_of: dup || [] });
     if (!r.ok) { show(msg(errText(r.error), true)); return setTimeout(renderRegister, 2000); }
     LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
     await askSeatCard();
     if (NEXT) { show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
-    renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อโต๊ะดูแลที่หน้างานเพื่อรับโต๊ะ');
+    renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อทีมงานเพื่อตรวจสอบโต๊ะค่ะ');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
   }
@@ -386,7 +415,9 @@ async function unregister() {
   if (!confirm('เลือกชื่อใหม่ใช่ไหม? (จะยกเลิกการยืนยันตัวตนครั้งก่อน)')) return;
   show(msg('กำลังบันทึก…'));
   try {
+    const c = loadCache();
     await api('unregister');
+    if (c && c.me) markTaken(c.me.guest_id, false); // ชื่อเดิมกลับมาให้เลือกได้ทันที
     saveCache(LIST, null);
   } catch (e) { if (e.message === 'auth') return; }
   renderRegister();
@@ -429,6 +460,7 @@ function saveCache(list, me, ver) {
     const changed = !shown || (c && r.ver && c.ver !== r.ver) || JSON.stringify(c && c.me) !== JSON.stringify(r.me);
     LIST = r.list;
     saveCache(r.list, r.me, r.ver);
+    if (Array.isArray(r.taken)) setTaken(r.taken); // หลัง saveCache (ถ้า ver เปลี่ยน saveCache จะล้างข้อมูล wl_ ในเครื่อง)
     if (r.me && NEXT) { goNext(); return; }
     track('open', r.me ? 'ยืนยันตัวตนแล้ว' : 'ยังไม่ยืนยัน');
     // วาดใหม่เฉพาะกรณีข้อมูลของฉันเปลี่ยน (กันหน้ากระตุกตอนผู้ใช้กำลังพิมพ์ค้นหา)

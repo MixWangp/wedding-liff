@@ -5,6 +5,8 @@
  * v10 (QA ความเร็ว): ลดเวลาที่ถือ lock / อ่านชีตครั้งเดียวต่อคำขอ / log เข้าคิวแล้ว warm_ เขียนรวด
  *      lock ไม่ว่างเกิน 20 วิ → ตอบ error 'busy' (ไม่ได้บันทึกอะไร หน้าเว็บลองใหม่เองได้) / รองรับ LIFF แยกหน้า (LIFF_PAGE)
  * v11: ล้างแคชทั้งระบบด้วยเลขเวอร์ชัน (resetAllCaches / resetTestRegistrations / admin_tasks reset_cache, reset_registrations)
+ * v12: ชื่อที่มีคนยืนยันแล้วไม่ขึ้นในหน้าลงทะเบียน (init ส่ง taken) / ยืนยันชื่อซ้ำกับบัญชีอื่นไม่ได้ (error 'taken')
+ *      บันทึกชื่อใหม่ที่ตรงกับชื่อที่มีคนยืนยันแล้ว → who_is บอกว่าอาจเป็นคนเดียวกับ guest_id ไหน
  * (Rich Menu 6 ปุ่มชุดเดียว สร้างด้วย setupRichMenus; สลิปเก็บในโฟลเดอร์ 04_slips ที่มีอยู่แล้ว รัน checkSlipFolder ครั้งเดียวเพื่ออนุญาตสิทธิ์ Drive)
  *
  * ข้อมูลหลักอยู่ในแท็บ guests (แถวละ 1 คน) คอลัมน์ที่ใช้:
@@ -29,6 +31,7 @@ const GIFT_MAX_BYTES = 3 * 1024 * 1024; // สลิปไม่เกิน 3 M
 const GIFT_MAX_AMOUNT = 10000000;
 const PHOTO_LIMIT_PER_USER = 30; // รูปที่แขก 1 บัญชีไลน์อัปโหลดได้ทั้งหมด
 const QR_STATUS = { found: 1, not_found: 1, not_slip: 1 }; // ผลอ่าน QR สลิปจากหน้า gift
+const TAKEN_CACHE_SEC = 300; // ชื่อที่มีคนยืนยันแล้ว (แก้ status ใน line_links เองแล้วอัปเดตภายในเวลานี้)
 const TOKEN_CACHE_SEC = 21600; // จำผลตรวจ ID token ได้นานสุด 6 ชม. (เพดานของ CacheService) และไม่เกินเวลาหมดอายุจริงของ token
 const LOCK_WAIT_MS = 20000; // รอคิว lock ได้นานสุดเท่านี้ ถ้าไม่ได้ตอบ 'busy'
 const LOG_Q = 'lq_'; // คีย์คิว log ใน Script Properties (warm_ จะเขียนลง wedding_activity ทุก 5 นาที)
@@ -63,11 +66,11 @@ function doPost(e) {
     switch (req.action) {
       case 'init':
         if (!rateLimit_(user.sub, 'init', 60, 600)) return json_({ ok: false, error: 'rate_limit' });
-        return json_({ ok: true, me: meView_(user.sub), list: directory_(), ver: cacheVer_() });
+        return json_({ ok: true, me: meView_(user.sub), list: directory_(), taken: takenIds_(), ver: cacheVer_() });
       case 'register':
         return json_(register_(user, req.guest_id, req.nickname));
       case 'register_new':
-        return json_(registerNew_(user, req.name));
+        return json_(registerNew_(user, req.name, req.dup_of));
       case 'unregister':
         return json_(unregister_(user));
       case 'log':
@@ -143,6 +146,26 @@ function linkedGuestId_(userId) {
   const gid = link ? String(link.guest_id) : '-';
   cache.put(key, gid, 300);
   return gid;
+}
+
+// guest_id ที่มีบัญชีไลน์ยืนยันตัวตนอยู่ (line_links status = active) หน้าลงทะเบียนจะซ่อนชื่อเหล่านี้
+// ส่วนหน้าค้นหาโต๊ะญาติยังแสดงทุกชื่อ / ลงทะเบียนหรือกด "ไม่ใช่ฉัน" แล้วลบแคชทันที, warm_ รีเฟรชทุก 5 นาที
+function takenIds_(fresh) {
+  const cache = CacheService.getScriptCache();
+  const key = ck_('taken');
+  if (!fresh) {
+    const hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  }
+  const seen = {};
+  readTable_('line_links').forEach((l) => {
+    if (l.status === 'active' && String(l.guest_id) !== '') seen[String(l.guest_id)] = 1;
+  });
+  const ids = Object.keys(seen);
+  try {
+    cache.put(key, JSON.stringify(ids), TAKEN_CACHE_SEC);
+  } catch (e) {}
+  return ids;
 }
 
 // ข้อมูลของ "ฉัน" ถ้ายืนยันตัวตนแล้ว (ไม่เช่นนั้นคืน null)
@@ -329,6 +352,15 @@ function register_(user, guestId, nickname) {
       if (L.active[0].guest_id === guestId) return { ok: true, already: true, stale: L.stale };
       return { ok: false, error: 'already_registered', stale: L.stale };
     }
+    // ชื่อนี้มีบัญชีไลน์อื่นยืนยันไว้แล้ว → ไม่ให้ยืนยันซ้ำ (กันกรณีมือถือยังจำรายชื่อเก่า หรือกดพร้อมกัน 2 คน)
+    const iUser = L.head.indexOf('line_user_id');
+    const iGid = L.head.indexOf('guest_id');
+    for (let r = 1; r < L.values.length; r++) {
+      const v = L.values[r];
+      if (v[L.iStatus] === 'active' && String(v[iGid]) === guestId && v[iUser] !== user.sub) {
+        return { ok: false, error: 'taken', stale: L.stale };
+      }
+    }
     const iNick = info.head.indexOf('nickname');
     if (iNick >= 0) info.sh.getRange(rowIdx + 2, iNick + 1).setValue(nick);
     appendToValues_(L.sh, L.values, {
@@ -347,9 +379,11 @@ function register_(user, guestId, nickname) {
   if (out.stale) audit_(user.sub, 'revoke_stale', out.stale + ' link');
   if (!out.ok) {
     if (out.stale) CacheService.getScriptCache().remove(ck_('lnk:' + user.sub));
+    if (out.error === 'taken') CacheService.getScriptCache().remove(ck_('taken'));
     return { ok: false, error: out.error };
   }
   CacheService.getScriptCache().put(ck_('lnk:' + user.sub), guestId, 300); // ไม่ต้องลบรายชื่อในแคช (ชื่อเล่นไม่ได้อยู่ในรายชื่อ)
+  if (!out.already) CacheService.getScriptCache().remove(ck_('taken'));
   if (!out.already) {
     audit_(user.sub, 'register', guestId);
     logRows_(user, [['seat', 'register', guestId + ' | ' + nick]]);
@@ -358,8 +392,9 @@ function register_(user, guestId, nickname) {
 }
 
 // แขกหาชื่อตัวเองไม่เจอ → เพิ่มชื่อที่พิมพ์เข้า guests (source = self_added) แล้วผูกกับบัญชีไลน์นี้เลย
-// ให้ใช้งานหน้าอื่นได้ ส่วนโต๊ะให้แขกติดต่อโต๊ะดูแล และเจ้าของงานค่อยตรวจสอบทีหลังว่าเป็นใคร
-function registerNew_(user, name) {
+// ให้ใช้งานหน้าอื่นได้ ส่วนโต๊ะให้แขกติดต่อทีมงาน และเจ้าของงานค่อยตรวจสอบทีหลังว่าเป็นใคร
+// dupOf = guest_id ที่ชื่อตรงกับที่พิมพ์แต่มีคนยืนยันไปแล้ว (หน้าเว็บส่งมา) เขียนไว้ใน who_is ให้ทีมงานตรวจ
+function registerNew_(user, name, dupOf) {
   const nm = cleanNickname_(name);
   if (!nm) return { ok: false, error: 'bad_nickname' };
   if (!rateLimit_(user.sub, 'regnew', 3, 600)) return { ok: false, error: 'rate_limit' };
@@ -378,7 +413,14 @@ function registerNew_(user, name) {
     for (let i = 0; i < info.ids.length; i++) {
       if (info.ids[i] === '') { row = i + 2; break; }
     }
-    const rec = { guest_id: gid, full_name: nm, nickname: nm, who_is: 'แขกเพิ่ม (ไม่พบในรายชื่อ)', card_no: gid, source: 'self_added' };
+    const dup = (Array.isArray(dupOf) ? dupOf : [])
+      .map(String)
+      .filter((id, i, a) => info.ids.indexOf(id) >= 0 && a.indexOf(id) === i)
+      .slice(0, 3);
+    const whoIs = dup.length
+      ? 'แขกเพิ่ม (อาจเป็นคนเดียวกับ ' + dup.join(', ') + ' ที่มีผู้ยืนยันแล้ว)'
+      : 'แขกเพิ่ม (ไม่พบในรายชื่อ)';
+    const rec = { guest_id: gid, full_name: nm, nickname: nm, who_is: whoIs, card_no: gid, source: 'self_added' };
     writeGuestRow_(info, row, rec);
     appendToValues_(L.sh, L.values, {
       link_id: 'L' + Utilities.getUuid().slice(0, 8),
@@ -419,6 +461,7 @@ function unregister_(user) {
   });
   if (!out.ok) return out;
   CacheService.getScriptCache().put(ck_('lnk:' + user.sub), '-', 300);
+  CacheService.getScriptCache().remove(ck_('taken')); // ชื่อเดิมกลับมาให้คนอื่นค้นหาเจอ
   audit_(user.sub, 'unregister', out.n + ' link');
   logRows_(user, [['seat', 'unregister', '']]);
   return { ok: true };
@@ -1352,6 +1395,9 @@ function warm_() {
   const list = readGuests_().map(compact_);
   try {
     cache.put(ck_('dir'), JSON.stringify(list), DIRECTORY_CACHE_SEC);
+  } catch (e) {}
+  try {
+    takenIds_(true); // ทีมงานแก้ status ใน line_links เอง → ชื่อกลับมาในหน้าลงทะเบียนภายใน ~5 นาที
   } catch (e) {}
   try {
     readMenu_(true); // รีเฟรชเมนูในแคช (แก้แท็บ menu แล้วการ์ดอัปเดตภายใน ~5 นาที)
