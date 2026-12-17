@@ -473,11 +473,11 @@ function setupRichMenus() {
   const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
   const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
   const xs = [0, 834, 1667], ws = [834, 833, 833];
-  // ปุ่ม "แผนที่" ส่ง postback ให้ webhook ตอบเป็น Flex การ์ดแผนที่ (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
-  // displayText = ขึ้นคำว่า "แผนที่" ในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
+  // ปุ่มใน CARD_BUTTONS (ใส่ซอง, แผนที่) ส่ง postback ให้ webhook ตอบเป็น Flex การ์ด (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
+  // displayText = ขึ้นคำนั้นในแชทฝั่งแขกทันทีที่กด (webhook ได้แค่ postback ไม่มีข้อความซ้ำ จึงตอบครั้งเดียว)
   const areas = pages.map((p, i) => ({
     bounds: { x: xs[i % 3], y: Math.floor(i / 3) * 843, width: ws[i % 3], height: 843 },
-    action: p === 'map' ? { type: 'postback', label: labels[i], data: 'action=map', displayText: 'แผนที่' } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
+    action: CARD_BUTTONS[p] ? { type: 'postback', label: labels[i], data: 'action=' + p, displayText: CARD_BUTTONS[p] } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
     { size: { width: 2500, height: 1686 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
@@ -501,6 +501,11 @@ function setupRichMenus() {
 
 const SEAT_WORDS = { 'โต๊ะ': 1, 'โต๊ะของฉัน': 1, 'ดูโต๊ะ': 1, 'โต๊ะไหน': 1, 'นั่งโต๊ะไหน': 1 };
 const MAP_WORDS = { 'แผนที่': 1, 'แผนที่งาน': 1, 'ดูแผนที่': 1, 'นำทาง': 1, 'ไปงานยังไง': 1 };
+const GIFT_WORDS = { 'ใส่ซอง': 1, 'เลขบัญชี': 1, 'โอนเงิน': 1, 'ซอง': 1 };
+// ปุ่ม Rich Menu ที่ตอบเป็นการ์ด Flex แทนการเปิดหน้า LIFF: หน้า → คำที่ขึ้นในแชทตอนกด
+const CARD_BUTTONS = { gift: 'ใส่ซอง', map: 'แผนที่' };
+// บัญชีรับซอง (ให้ตรงกับหน้า gift)
+const BANK = { name: 'ธนาคารกสิกรไทย', accName: 'นาย ชนวิชญ์ หวังภุชเคนทร์', accNo: '6622132832', accShow: '662-2-13283-2' };
 
 const WEDDING = {
   couple: 'Vi & Mix',
@@ -544,6 +549,17 @@ function handleEvent_(ev) {
     if (!rateLimit_(uid, 'mapcard', 20, 600)) return;
     reply_(ev.replyToken, [mapsFlex_()]);
     logRows_(who, [['oa', 'map_card', isMapPostback ? 'richmenu' : 'text']]);
+    return;
+  }
+
+  // ปุ่ม "ใส่ซอง" ใน Rich Menu (postback) หรือพิมพ์ "ใส่ซอง" / "เลขบัญชี" → การ์ดใส่ซอง (Flex)
+  const isGiftPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=gift';
+  const isGiftText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
+    GIFT_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
+  if (isGiftPostback || isGiftText) {
+    if (!rateLimit_(uid, 'giftcard', 20, 600)) return;
+    reply_(ev.replyToken, [giftFlex_()]);
+    logRows_(who, [['oa', 'gift_card', isGiftPostback ? 'richmenu' : 'text']]);
     return;
   }
 
@@ -658,6 +674,58 @@ function welcomeBubble_() {
       contents: [
         btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
       ],
+    },
+  };
+}
+
+// การ์ดใส่ซอง (ตอบเมื่อกดปุ่ม "ใส่ซอง" ใน Rich Menu หรือพิมพ์ "ใส่ซอง")
+// แสดงเลขบัญชีตัวใหญ่ + ปุ่มคัดลอก (clipboard action) + ปุ่มแนบสลิปที่เปิดหน้า LIFF gift
+// ไม่แสดง QR พร้อมเพย์ เพราะแขกสแกน QR บนจอมือถือตัวเองไม่ได้
+function giftFlex_() {
+  const row = (label, value, opt) => ({
+    type: 'box',
+    layout: 'vertical',
+    contents: [txt_(label, { size: 'xs', color: C.muted }), txt_(value, Object.assign({ size: 'md', color: C.ink, weight: 'bold', wrap: true }, opt || {}))],
+  });
+  return {
+    type: 'flex',
+    altText: 'ใส่ซอง ' + WEDDING.couple + ' · ' + BANK.name + ' ' + BANK.accShow,
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: C.goldBg,
+        paddingAll: '20px',
+        contents: [
+          txt_('ใส่ซองออนไลน์', { size: 'sm', weight: 'bold', color: C.gold, align: 'center' }),
+          txt_(WEDDING.couple, { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'lg',
+        paddingAll: '20px',
+        contents: [
+          row('ธนาคาร', BANK.name),
+          row('ชื่อบัญชี', BANK.accName),
+          row('เลขที่บัญชี', BANK.accShow, { size: 'xxl', color: C.gold }),
+          { type: 'separator', color: C.line },
+          txt_('โอนเสร็จแล้ว กด "แนบสลิป / แจ้งยอด" เพื่อแจ้งบ่าวสาว (ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องแจ้ง)', { size: 'xs', color: C.muted, wrap: true }),
+        ],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          { type: 'button', style: 'primary', color: C.church, height: 'sm', action: { type: 'clipboard', label: 'คัดลอกเลขบัญชี', clipboardText: BANK.accNo } },
+          btn_('แนบสลิป / แจ้งยอด', liffUrl_('gift'), true),
+        ],
+      },
     },
   };
 }
