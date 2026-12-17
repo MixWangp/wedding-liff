@@ -57,8 +57,15 @@
   .sbar.compact button.seg { padding: 7px 8px; font-size: 14px; }
   .sbar.compact input[type=search] { padding: 10px 12px; }
   body.search-stuck::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 60px; background: var(--bg); z-index: 9000; }
+  /* โหมดค้นหาเต็มจอ (ตอนคีย์บอร์ดเปิด): หน้าไม่เลื่อน กล่องค้นหาอยู่บนสุด รายชื่อเลื่อนในกรอบของตัวเอง
+     สูงเท่าจอที่เห็นเหนือคีย์บอร์ด → iPhone ไม่ต้องเลื่อนจอหนีคีย์บอร์ด กล่องค้นหาไม่ลอยไปกลางจอ */
+  html.searching, html.searching body { overflow: hidden; }
+  .spanel.on { position: fixed; left: 0; right: 0; top: 0; height: 100vh; z-index: 9500; background: var(--bg); }
+  .spanel.on .spin { max-width: 480px; height: 100%; margin: 0 auto; padding: 56px 16px 0; display: flex; flex-direction: column; }
+  .spanel.on .sbar { position: static; flex: none; }
+  .spanel.on .sout { flex: 1; min-height: 0 !important; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 24px; }
 </style>
-<script src="/wedding-liff/config.js?v=14" data-api></script>
+<script src="/wedding-liff/config.js?v=15" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
@@ -100,16 +107,16 @@ function h(tag, props, ...kids) {
   return el;
 }
 let SEARCH_SYNC = null; // อัปเดตสถานะกล่องค้นหาที่ลอยอยู่ (ถ้าหน้านี้มี)
+let SEARCH_FIT = null;  // จัดกรอบโหมดค้นหาเต็มจอให้พอดีจอที่เห็น (ถ้ากำลังค้นหา)
 function show(...nodes) { app.replaceChildren(...nodes); if (SEARCH_SYNC) SEARCH_SYNC(); }
-window.addEventListener('scroll', () => { if (SEARCH_SYNC) SEARCH_SYNC(); }, { passive: true });
-// คีย์บอร์ดที่ไม่ย่อหน้าจอ (เช่น iPhone): เว้นที่ท้ายหน้าเท่าคีย์บอร์ด + ดันกล่องค้นหาตามจอที่เห็นจริง
+window.addEventListener('scroll', () => { if (SEARCH_SYNC) SEARCH_SYNC(); if (SEARCH_FIT) SEARCH_FIT(); }, { passive: true });
+// คีย์บอร์ดที่ไม่ย่อหน้าจอ (เช่น iPhone): เว้นที่ท้ายหน้าเท่าคีย์บอร์ด + จัดโหมดค้นหาเต็มจอตามจอที่เห็นจริง
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const onVV = () => {
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     app.style.paddingBottom = kb > 80 ? kb + 'px' : '';
-    const bar = document.querySelector('.sbar');
-    if (bar) bar.style.transform = vv.offsetTop > 1 && bar.classList.contains('compact') ? 'translateY(' + vv.offsetTop + 'px)' : '';
+    if (SEARCH_FIT) SEARCH_FIT();
   };
   vv.addEventListener('resize', onVV);
   vv.addEventListener('scroll', onVV);
@@ -253,7 +260,7 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
   let side = '';
   let lastCount = 0;
   let logTimer = null;
-  const out = h('div');
+  const out = h('div', { class: 'sout' });
   const input = h('input', { type: 'search', placeholder: placeholder, autocomplete: 'off', enterkeyhint: 'search' });
   const btnBride = h('button', { class: 'seg bride', onclick: () => pick('เจ้าสาว') }, 'ฝั่งเจ้าสาว');
   const btnGroom = h('button', { class: 'seg groom', onclick: () => pick('เจ้าบ่าว') }, 'ฝั่งเจ้าบ่าว');
@@ -320,6 +327,9 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
     out.replaceChildren(...nodes);
   }
 
+  // กดปุ่มฝั่งตอนกำลังพิมพ์: ไม่ให้ช่องค้นหาหลุดโฟกัส (คีย์บอร์ดไม่ปิด ไม่ออกจากโหมดค้นหา)
+  [btnBride, btnGroom].forEach((b) => b.addEventListener('mousedown', (e) => { if (document.activeElement === input) e.preventDefault(); }));
+
   // กล่องค้นหาลอยติดบน: sentinel อยู่เหนือกล่อง ถ้าเลื่อนผ่านแล้ว = ลอยอยู่ → ย่อกล่อง (ซ่อนคำอธิบาย ปุ่มฝั่งเล็กลง) ให้เหลือที่แสดงผลลัพธ์
   const sentinel = h('div', { style: 'height:0' });
   let focused = false;
@@ -333,20 +343,65 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
     const stuck = live && sentinel.getBoundingClientRect().top < 64;
     document.body.classList.toggle('search-stuck', stuck);
     bar.classList.toggle('compact', live && (focused || stuck));
-    if (!live) SEARCH_SYNC = null;
+    if (!live) {
+      SEARCH_SYNC = null;
+      if (SEARCH_FIT === fit) SEARCH_FIT = null;
+      document.documentElement.classList.remove('searching'); // เปลี่ยนหน้าไปแล้ว ปลดล็อกการเลื่อน
+    }
   }
   // เลื่อนหน้าให้กล่องค้นหาขึ้นไปอยู่บนสุด (ใต้ปุ่มกลับ) แล้วลอยติดไว้ เห็นรายชื่อด้านล่างทันที
   function dock() {
     if (!sentinel.isConnected) return;
     out.style.minHeight = Math.max(0, window.innerHeight - 60 - bar.offsetHeight - 24) + 'px'; // กันหน้าสั้นจนเลื่อนไม่ถึง
     const d = sentinel.getBoundingClientRect().top - 60;
-    if (d > 1) window.scrollBy({ top: d, behavior: 'smooth' });
+    if (d > 1) window.scrollBy({ top: d, behavior: 'auto' });
   }
-  input.addEventListener('focus', () => { focused = true; sync(); setTimeout(dock, 120); setTimeout(dock, 450); });
-  input.addEventListener('blur', () => { focused = false; setTimeout(sync, 150); });
+
+  // โหมดค้นหาเต็มจอ: เปิดเมื่อแตะช่องค้นหา ปิดเมื่อคีย์บอร์ดปิด (กด ✓ / ค้นหา / แตะรายชื่อ)
+  const panel = h('div', { class: 'spanel' }, h('div', { class: 'spin' }, bar, out));
+  let raf = 0, exitTimer = null;
+  function fit() {
+    if (!panel.classList.contains('on')) return;
+    const vv = window.visualViewport;
+    panel.style.top = (vv ? Math.max(0, vv.offsetTop) : 0) + 'px';
+    panel.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+  }
+  function fitFor(ms) { // ระหว่างคีย์บอร์ดเลื่อนขึ้น iPhone แจ้งขนาดจอช้า → จัดทุกเฟรมสักพัก
+    const end = Date.now() + ms;
+    cancelAnimationFrame(raf);
+    const tick = () => { fit(); if (Date.now() < end) raf = requestAnimationFrame(tick); };
+    tick();
+  }
+  function enterSearch() {
+    clearTimeout(exitTimer);
+    if (panel.classList.contains('on')) return fitFor(900);
+    out.style.minHeight = '';
+    panel.classList.add('on');
+    document.documentElement.classList.add('searching');
+    SEARCH_FIT = fit;
+    fitFor(900);
+  }
+  function exitSearch() {
+    if (!panel.classList.contains('on')) return;
+    cancelAnimationFrame(raf);
+    panel.classList.remove('on');
+    panel.style.top = panel.style.height = '';
+    document.documentElement.classList.remove('searching');
+    if (SEARCH_FIT === fit) SEARCH_FIT = null;
+    out.scrollTop = 0;
+    sync();
+    if (input.value.trim()) dock(); // มีผลค้นหาค้างอยู่: วางกล่องค้นหาไว้บนสุด เห็นรายชื่อต่อด้านล่าง
+  }
+  input.addEventListener('focus', () => { focused = true; sync(); enterSearch(); });
+  input.addEventListener('blur', () => {
+    focused = false;
+    // หน่วงนิดหน่อย ให้การแตะปุ่มในรายชื่อทำงานก่อนหน้าจะกลับเป็นแบบปกติ
+    exitTimer = setTimeout(() => { if (document.activeElement !== input) exitSearch(); sync(); }, 180);
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } }); // ปุ่ม "ค้นหา" บนคีย์บอร์ด = ปิดคีย์บอร์ดดูผล
   input.addEventListener('input', () => {
     run();
-    dock();
+    if (panel.classList.contains('on')) out.scrollTop = 0; else dock();
     // บันทึกคำค้นหลังหยุดพิมพ์ ~1.5 วินาที (ไม่บันทึกทุกตัวอักษร)
     clearTimeout(logTimer);
     logTimer = setTimeout(() => {
@@ -354,7 +409,7 @@ function buildSearch(placeholder, emptyHint, action, thaiOnly, onNotFound) {
       if (q.length >= 2) track('search', q + ' | พบ ' + lastCount);
     }, 1500);
   });
-  const el = h('div', {}, sentinel, bar, out);
+  const el = h('div', {}, sentinel, panel);
   out.replaceChildren(msg(emptyHint));
   SEARCH_SYNC = sync;
   return el;
@@ -536,6 +591,6 @@ function saveCache(list, me, ver) {
   }
 })();
 </script>
-<script src="/wedding-liff/nav.js?v=14"></script>
+<script src="/wedding-liff/nav.js?v=15"></script>
 </body>
 </html>
