@@ -471,15 +471,16 @@ function setupRichMenus() {
   (list.richmenus || []).forEach((m) => lineFetch_('delete', LINE_API + '/richmenu/' + m.richMenuId));
 
   const pages = ['seat', 'info', 'photo', 'wish', 'gift', 'map'];
-  const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่และผังงาน'];
+  const labels = ['โต๊ะของฉัน', 'เมนูและตารางงาน', 'อัลบั้มรูป', 'คำอวยพร', 'ใส่ซอง', 'แผนที่'];
   const xs = [0, 834, 1667], ws = [834, 833, 833];
+  // ปุ่ม "แผนที่" ส่ง postback ให้ webhook ตอบเป็น Flex การ์ดแผนที่ (เร็วกว่าเปิด LIFF และไม่เสียโควตา) ปุ่มอื่นเปิดหน้า LIFF
   const areas = pages.map((p, i) => ({
     bounds: { x: xs[i % 3], y: Math.floor(i / 3) * 843, width: ws[i % 3], height: 843 },
-    action: { type: 'uri', label: labels[i], uri: liffUrl_(p) },
+    action: p === 'map' ? { type: 'postback', label: labels[i], data: 'action=map' } : { type: 'uri', label: labels[i], uri: liffUrl_(p) },
   }));
   const main = createMenu_(
     { size: { width: 2500, height: 1686 }, selected: true, name: 'wedding-main', chatBarText: 'เมนูงานแต่ง', areas: areas },
-    SITE_BASE + '/richmenu/main.png'
+    SITE_BASE + '/richmenu/main.png?v=' + Date.now() // ?v= กันได้รูปเก่าจากแคชของ GitHub Pages
   );
   props_().setProperty('RICHMENU_MAIN', main);
 
@@ -498,6 +499,7 @@ function setupRichMenus() {
 // แต่ reply token ปลอมไม่ได้ คำขอปลอมจึงตอบใครไม่ได้ และบัตรที่นั่งส่งถึงเจ้าของบัญชีไลน์นั้นเท่านั้น
 
 const SEAT_WORDS = { 'โต๊ะ': 1, 'โต๊ะของฉัน': 1, 'ดูโต๊ะ': 1, 'โต๊ะไหน': 1, 'นั่งโต๊ะไหน': 1 };
+const MAP_WORDS = { 'แผนที่': 1, 'แผนที่งาน': 1, 'ดูแผนที่': 1, 'นำทาง': 1, 'ไปงานยังไง': 1 };
 
 const WEDDING = {
   couple: 'Vi & Mix',
@@ -530,6 +532,17 @@ function handleEvent_(ev) {
     if (!rateLimit_(uid, 'follow', 5, 600)) return; // กันคำขอปลอมยิงซ้ำ (webhook ตรวจลายเซ็นไม่ได้)
     reply_(ev.replyToken, [welcomeFlex_()]);
     logRows_(who, [['oa', 'follow', '']]);
+    return;
+  }
+
+  // ปุ่ม "แผนที่" ใน Rich Menu (postback) หรือพิมพ์ "แผนที่" → การ์ดแผนที่ (Flex)
+  const isMapPostback = ev.type === 'postback' && ev.postback && ev.postback.data === 'action=map';
+  const isMapText = ev.type === 'message' && ev.message && ev.message.type === 'text' &&
+    MAP_WORDS[String(ev.message.text || '').replace(/\s+/g, '')];
+  if (isMapPostback || isMapText) {
+    if (!rateLimit_(uid, 'mapcard', 20, 600)) return;
+    reply_(ev.replyToken, [mapsFlex_()]);
+    logRows_(who, [['oa', 'map_card', isMapPostback ? 'richmenu' : 'text']]);
     return;
   }
 
@@ -646,6 +659,11 @@ function welcomeBubble_() {
       ],
     },
   };
+}
+
+// การ์ดแผนที่ใบเดียว (ตอบเมื่อกดปุ่ม "แผนที่" ใน Rich Menu หรือพิมพ์ "แผนที่")
+function mapsFlex_() {
+  return { type: 'flex', altText: 'แผนที่การเดินทาง งานแต่ง ' + WEDDING.couple, contents: mapsBubble_() };
 }
 
 // การ์ดแผนที่: โบสถ์และงานเลี้ยงอยู่ในใบเดียว แต่ละที่มีปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
