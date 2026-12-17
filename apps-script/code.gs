@@ -594,48 +594,96 @@ function placeRow_(p, color) {
 }
 
 // Flex 1: การ์ดต้อนรับ (หลังเพิ่มเพื่อน)
+// Flex 1: การ์ดต้อนรับแบบเลื่อนได้ (carousel)
+// ใบแรก = การ์ดต้อนรับ + ปุ่มลงทะเบียน / เลื่อนไปทางขวา = การ์ดสถานที่ (โบสถ์, งานเลี้ยง) พร้อมปุ่มเปิด Google Maps
 function welcomeFlex_() {
   return {
     type: 'flex',
     altText: 'ยินดีต้อนรับสู่งานแต่ง ' + WEDDING.couple + ' ' + WEDDING.date,
     contents: {
-      type: 'bubble',
-      size: 'mega',
-      header: {
-        type: 'box',
-        layout: 'vertical',
-        backgroundColor: C.goldBg,
-        paddingAll: '20px',
-        contents: [
-          txt_('WELCOME', { size: 'xs', weight: 'bold', color: C.gold, align: 'center' }),
-          txt_(WEDDING.couple, { size: 'xxl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
-          txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
-        ],
-      },
-      body: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'lg',
-        paddingAll: '20px',
-        contents: [
-          txt_('ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา', { size: 'sm', color: C.ink, wrap: true, align: 'center' }),
-          { type: 'separator', color: C.line },
-          placeRow_(WEDDING.church, C.church),
-          placeRow_(WEDDING.hotel, C.gold),
-          { type: 'separator', color: C.line },
-          txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ เมนู อัลบั้มรูป และส่งคำอวยพร', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
-        ],
-      },
-      footer: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'sm',
-        paddingAll: '16px',
-        contents: [
-          btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
-          btn_('แผนที่การเดินทาง', liffUrl_('map'), false),
-        ],
-      },
+      type: 'carousel',
+      contents: [welcomeBubble_(), venueBubble_(WEDDING.church, C.church, C.churchBg), venueBubble_(WEDDING.hotel, C.gold, C.goldBg)],
+    },
+  };
+}
+
+function welcomeBubble_() {
+  return {
+    type: 'bubble',
+    size: 'mega',
+    header: {
+      type: 'box',
+      layout: 'vertical',
+      backgroundColor: C.goldBg,
+      paddingAll: '20px',
+      contents: [
+        txt_('WELCOME', { size: 'xs', weight: 'bold', color: C.gold, align: 'center' }),
+        txt_(WEDDING.couple, { size: 'xxl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+        txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
+      ],
+    },
+    body: {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'lg',
+      paddingAll: '20px',
+      contents: [
+        txt_('ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา', { size: 'sm', color: C.ink, wrap: true, align: 'center' }),
+        { type: 'separator', color: C.line },
+        placeRow_(WEDDING.church, C.church),
+        placeRow_(WEDDING.hotel, C.gold),
+        { type: 'separator', color: C.line },
+        txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ เมนู อัลบั้มรูป และส่งคำอวยพร', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
+      ],
+    },
+    footer: {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'sm',
+      paddingAll: '16px',
+      contents: [
+        btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
+      ],
+    },
+  };
+}
+
+// การ์ดสถานที่ 1 แห่ง: ชื่อสถานที่ วัน เวลา และปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
+function venueBubble_(p, color, bg) {
+  const row = (label, value) => ({
+    type: 'box',
+    layout: 'baseline',
+    spacing: 'md',
+    contents: [
+      txt_(label, { size: 'sm', color: C.muted, flex: 2 }),
+      txt_(value, { size: 'sm', color: C.ink, flex: 5, wrap: true }),
+    ],
+  });
+  return {
+    type: 'bubble',
+    size: 'mega',
+    header: {
+      type: 'box',
+      layout: 'vertical',
+      backgroundColor: bg,
+      paddingAll: '20px',
+      contents: [
+        txt_(p.label, { size: 'sm', weight: 'bold', color: color }),
+        txt_(p.name, { size: 'xl', weight: 'bold', color: C.ink, wrap: true, margin: 'sm' }),
+      ],
+    },
+    body: {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'md',
+      paddingAll: '20px',
+      contents: [row('วันที่', WEDDING.date), row('เวลา', p.time)],
+    },
+    footer: {
+      type: 'box',
+      layout: 'vertical',
+      paddingAll: '16px',
+      contents: [btn_('เปิด Google Maps', mapUrl_(p), true)],
     },
   };
 }
