@@ -505,7 +505,7 @@ const GIFT_WORDS = { 'ใส่ซอง': 1, 'เลขบัญชี': 1, '�
 // ปุ่ม Rich Menu ที่ตอบเป็นการ์ด Flex แทนการเปิดหน้า LIFF: หน้า → คำที่ขึ้นในแชทตอนกด
 const CARD_BUTTONS = { gift: 'ใส่ซอง', map: 'แผนที่' };
 // บัญชีรับซอง (ให้ตรงกับหน้า gift)
-const BANK = { name: 'ธนาคารกสิกรไทย', accName: 'นาย ชนวิชญ์ หวังภุชเคนทร์', accNo: '6622132832', accShow: '662-2-13283-2' };
+const BANK = { name: 'ธนาคารกสิกรไทย', accName: 'นาย ชนวิชญ์ หวังภุชเคนทร์', accNo: '6622132832', accShow: '662-2-13283-2', logo: SITE_BASE + '/gift/kbank-icon.png' };
 
 const WEDDING = {
   couple: 'Vi & Mix',
@@ -709,7 +709,16 @@ function giftFlex_() {
         spacing: 'lg',
         paddingAll: '20px',
         contents: [
-          row('ธนาคาร', BANK.name),
+          {
+            // แถวธนาคาร + โลโก้ธนาคารขนาดเล็กชิดขวา
+            type: 'box',
+            layout: 'horizontal',
+            spacing: 'md',
+            contents: [
+              Object.assign(row('ธนาคาร', BANK.name), { flex: 1 }),
+              { type: 'image', url: BANK.logo, size: '48px', aspectRatio: '1:1', aspectMode: 'fit', flex: 0, gravity: 'center' },
+            ],
+          },
           row('ชื่อบัญชี', BANK.accName),
           row('เลขที่บัญชี', BANK.accShow, { size: 'xxl', color: C.gold }),
           { type: 'separator', color: C.line },
