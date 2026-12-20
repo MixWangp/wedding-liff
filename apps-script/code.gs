@@ -261,6 +261,23 @@ function guestSheetInfo_() {
   return { sh: sh, head: head, ids: ids.slice(0, n), n: n };
 }
 
+// แถวว่างสำหรับต่อท้ายแขกใหม่ = ใต้แถวสุดท้ายที่มีข้อมูลในคอลัมน์ใดก็ได้ (ไม่นับคอลัมน์สูตร)
+// ไม่ใช้แถวกลางตารางที่ guest_id ว่าง → แถวที่เจ้าของงานพิมพ์ชื่อไว้แต่ยังไม่ใส่ id จะไม่ถูกเขียนทับ
+function freeGuestRow_(info) {
+  const head = info.head;
+  const rows = Math.max(info.sh.getMaxRows() - 1, 1);
+  const vals = info.sh.getRange(2, 1, rows, head.length).getValues();
+  let last = -1;
+  for (let r = 0; r < vals.length; r++) {
+    for (let c = 0; c < head.length; c++) {
+      if (head[c] && !GUEST_FORMULA_COLS[head[c]] && String(vals[r][c]) !== '') { last = r; break; }
+    }
+  }
+  const row = last + 3; // แถวชีต = index + 2 และต่อท้ายอีก 1
+  if (row > info.sh.getMaxRows()) info.sh.insertRowsAfter(info.sh.getMaxRows(), 20);
+  return row;
+}
+
 // อ่านแท็บ guests เฉพาะคอลัมน์ข้อมูล (ข้ามคอลัมน์สูตร) เป็นช่วงคอลัมน์ที่ติดกัน
 function readGuests_() {
   const info = guestSheetInfo_();
@@ -377,7 +394,15 @@ function register_(user, guestId, nickname) {
       }
     }
     const iNick = info.head.indexOf('nickname');
-    if (iNick >= 0) info.sh.getRange(rowIdx + 2, iNick + 1).setValue(nick);
+    if (iNick >= 0) {
+      // กันกรณีเจ้าของงานเพิ่ง sort / แทรกแถวในชีต: ตรวจว่าแถวนี้ยังเป็นแขกคนเดิมก่อนเขียน ไม่ใช่ก็หาแถวใหม่
+      let row = rowIdx + 2;
+      if (String(info.sh.getRange(row, 1).getValue()) !== guestId) {
+        const again = guestSheetInfo_().ids.indexOf(guestId);
+        row = again >= 0 ? again + 2 : 0;
+      }
+      if (row) info.sh.getRange(row, iNick + 1).setValue(nick);
+    }
     appendToValues_(L.sh, L.values, {
       link_id: 'L' + Utilities.getUuid().slice(0, 8),
       line_user_id: user.sub,
@@ -424,10 +449,8 @@ function registerNew_(user, name, dupOf) {
       if (m) n = Math.max(n, Number(m[1]));
     });
     const gid = 'X' + ('000' + (n + 1)).slice(-3);
-    let row = info.n + 2; // ต่อท้ายรายชื่อ หรือใช้แถวว่างแถวแรกที่อยู่ระหว่างกลาง
-    for (let i = 0; i < info.ids.length; i++) {
-      if (info.ids[i] === '') { row = i + 2; break; }
-    }
+    // ต่อท้ายใต้แถวสุดท้ายที่มีข้อมูล (ไม่ใช้แถวกลางตารางที่ guest_id ว่าง เพราะอาจเป็นแถวที่เจ้าของงานพิมพ์ชื่อไว้แต่ยังไม่ใส่ id)
+    const row = freeGuestRow_(info);
     const dup = (Array.isArray(dupOf) ? dupOf : [])
       .map(String)
       .filter((id, i, a) => info.ids.indexOf(id) >= 0 && a.indexOf(id) === i)
