@@ -20,7 +20,8 @@
   .acct { font-size:28px; font-weight:800; letter-spacing:1.5px; color:var(--ink); text-align:center; margin-top:6px; padding:14px 8px; border-radius:14px; border:1px solid var(--line-2); background:radial-gradient(120% 140% at 20% 0%, #fff 0%, #fbf7f0 55%, #f3ebdd 100%); box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 rgba(184,154,102,.12); }
   .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:17px; box-shadow:var(--btn-shadow); transition:transform .12s ease; }
   .copy:active { transform:translateY(1px); }
-  .copy.done { background:linear-gradient(180deg,#9a7d4b,#7a6034); }
+  /* คัดลอกแล้ว: เปลี่ยนเป็นแบบเดียวกับปุ่มแนบสลิป (ขาว ขอบทอง ตัวอักษรทอง) */
+  .copy.done { background:linear-gradient(180deg,#fff,#fbf7f0); color:var(--accent); border:1px solid var(--gold-soft); box-shadow:var(--lift-sm); padding:13px 0; }
   .qrbox { text-align:center; }
   .qr { width:100%; max-width:320px; border-radius:12px; border:1px solid var(--line); display:block; margin:10px auto 0; }
   .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
@@ -95,6 +96,7 @@ const ACCOUNT_NO = '6622132832';
 const $ = (id) => document.getElementById(id);
 // ไอคอนเส้นบางของปุ่ม (ค่าคงที่ของหน้าเอง ไม่ใช่ข้อมูลจากผู้ใช้)
 const COPY_HTML = $('copy').innerHTML;
+const COPY_AGAIN_HTML = COPY_HTML.replace('คัดลอกเลขบัญชี', 'คัดลอกอีกครั้ง');
 const CLIP_ICON = $('pick').querySelector('svg').outerHTML;
 
 // โลโก้ธนาคาร: ถ้าโหลดไฟล์ kbank.jpg ไม่ได้ ให้แสดงป้ายข้อความแทน
@@ -114,8 +116,9 @@ $('copy').addEventListener('click', async () => {
   const ok = await copyText(ACCOUNT_NO);
   const b = $('copy');
   b.textContent = ok ? 'คัดลอกแล้ว ✓' : 'คัดลอกไม่ได้ กดค้างที่เลขบัญชีเพื่อคัดลอก';
-  b.classList.toggle('done', ok);
-  setTimeout(() => { b.innerHTML = COPY_HTML; b.classList.remove('done'); }, 2500);
+  // คัดลอกสำเร็จ: ปุ่มเปลี่ยนเป็นแบบขอบทอง (เหมือนปุ่มแนบสลิป) และคงไว้แบบนั้น / ไม่สำเร็จ: กลับเป็นปุ่มเดิม
+  if (ok) b.classList.add('done');
+  setTimeout(() => { b.innerHTML = ok ? COPY_AGAIN_HTML : COPY_HTML; }, 2500);
 });
 
 /* ---------- API ---------- */

@@ -299,7 +299,7 @@ function mapsBubble_() {
       layout: 'vertical',
       spacing: 'lg',
       paddingAll: '20px',
-      contents: [place(WEDDING.church, C.apricotText, false), ornament_('md'), place(WEDDING.hotel, C.goldText, true)],
+      contents: [place(WEDDING.church, C.apricotText, true), ornament_('md'), place(WEDDING.hotel, C.goldText, true)],
     }
   );
 }
