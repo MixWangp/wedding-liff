@@ -30,7 +30,7 @@ function liffUrl_(page) {
 const C = {
   ink: '#2B2622', muted: '#75695D', gold: '#B89A66', goldText: '#86693A', goldSoft: '#D9C49A',
   apricot: '#D4956A', apricotText: '#9E5A34', ivory: '#FBF8F2', ivoryDeep: '#F3EBDD', line: '#EFE7D8', pearl: '#FFFFFF',
-  btnTop: '#3E3630', btnBottom: '#221D1A',
+  btnTop: '#3E3630', btnBottom: '#221D1A', btn2Top: '#F7F1E6', btn2Bottom: '#ECE0C9', btn2Text: '#6F5630',
 };
 const IMG = { hero: SITE_BASE + '/flex/welcome-hero.png?v=2', ornament: SITE_BASE + '/flex/ornament.png?v=1' };
 
@@ -79,11 +79,12 @@ function head_(contents) {
   };
 }
 
-// ปุ่มแบบกล่อง (กำหนดสีตัวอักษร/ขอบเองได้): primary = เอสเปรสโซไล่สี ตัวอักษรงาช้าง / ไม่ใช่ = ขาว ขอบทอง ตัวอักษรทอง
+// ปุ่มแบบกล่อง (กำหนดสีตัวอักษร/ขอบเองได้) — ระบบปุ่มเดียวกับหน้า LIFF (theme.css)
+// primary = เข้ม เอสเปรสโซไล่สี (ปุ่มทำรายการหลัก) / ไม่ใช่ = แชมเปญอ่อน ขอบทอง (ปุ่มเปิดดู/พาไปที่อื่น)
 function btn_(label, action, primary, opt) {
   const box = primary
     ? { background: grad_('180deg', C.btnTop, C.btnBottom) }
-    : { backgroundColor: C.pearl, borderWidth: '1px', borderColor: C.gold };
+    : { background: grad_('180deg', C.btn2Top, C.btn2Bottom), borderWidth: '1px', borderColor: C.goldSoft };
   return Object.assign(
     {
       type: 'box',
@@ -92,7 +93,7 @@ function btn_(label, action, primary, opt) {
       paddingTop: '12px',
       paddingBottom: '12px',
       action: action,
-      contents: [txt_(action.label, { size: 'sm', weight: 'bold', align: 'center', color: primary ? C.ivory : C.goldText })],
+      contents: [txt_(action.label, { size: 'sm', weight: 'bold', align: 'center', color: primary ? C.ivory : C.btn2Text })],
     },
     box,
     opt || {}
@@ -299,7 +300,7 @@ function mapsBubble_() {
       layout: 'vertical',
       spacing: 'lg',
       paddingAll: '20px',
-      contents: [place(WEDDING.church, C.apricotText, true), ornament_('md'), place(WEDDING.hotel, C.goldText, true)],
+      contents: [place(WEDDING.church, C.apricotText, false), ornament_('md'), place(WEDDING.hotel, C.goldText, false)],
     }
   );
 }
