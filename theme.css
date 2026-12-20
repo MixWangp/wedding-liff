@@ -1,0 +1,79 @@
+/* ธีมกลางทุกหน้า: Ivory & Champagne — minimal แต่หรูในรายละเอียด + แสงเงาบางๆ ให้มีมิติ
+   โหลดก่อน <style> ของแต่ละหน้า (หน้าไหนอยากต่างก็เขียนทับในหน้านั้นได้)
+   ฟอนต์เก็บในโฟลเดอร์ fonts/ ของเว็บเราเอง (ไม่ต้องไปโหลดจาก Google) ใช้เฉพาะหัวข้อ/ตัวเลข เนื้อหาใช้ฟอนต์ของเครื่องให้เปิดเร็ว */
+@font-face { font-family: 'WL Serif'; font-weight: 600; font-display: swap; src: url(/wedding-liff/fonts/serif-thai-600.woff2) format('woff2'); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'WL Serif'; font-weight: 600; font-display: swap; src: url(/wedding-liff/fonts/serif-thai-latin-600.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'WL Display'; font-weight: 600; font-display: swap; src: url(/wedding-liff/fonts/cormorant-600.woff2) format('woff2'); }
+@font-face { font-family: 'WL Display'; font-weight: 500; font-style: italic; font-display: swap; src: url(/wedding-liff/fonts/cormorant-500i.woff2) format('woff2'); }
+
+:root {
+  --ink: #2b2622; --muted: #75695d; --accent: #86693a; --gold: #b89a66; --gold-soft: #d9c49a;
+  --bg: #fbf8f2; --ivory-deep: #f3ebdd; --card: #fff; --line: #efe7d8; --line-2: #e6dcc8;
+  --apricot: #d4956a; --apricot-t: #9e5a34; --apricot-bg: #f8ece2; --err: #a8432f; --ok: #2f6b45; --ok-bg: #eef5ef;
+  --bride: #a65570; --bride-bg: #f7e9ee; --groom: #4e6a86; --groom-bg: #e8eef4;
+  --serif: 'WL Serif', 'Noto Serif Thai', Georgia, serif;
+  --display: 'WL Display', 'Cormorant Garamond', Georgia, serif;
+  --sans: -apple-system, 'Sukhumvit Set', 'Noto Sans Thai', 'Segoe UI', sans-serif;
+  /* เงาแบบบางๆ 3 ชั้น: ขอบสว่างด้านบน + เงาชิด + เงาฟุ้งไกล */
+  --lift: inset 0 1px 0 rgba(255,255,255,.95), 0 1px 2px rgba(90,64,28,.05), 0 12px 28px -18px rgba(90,64,28,.30);
+  --lift-sm: inset 0 1px 0 rgba(255,255,255,.95), 0 1px 2px rgba(90,64,28,.05), 0 6px 14px -10px rgba(90,64,28,.28);
+  --btn: linear-gradient(180deg, #3e3630 0%, #2b2622 55%, #221d1a 100%);
+  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 1px 1px rgba(34,29,26,.25), 0 10px 20px -12px rgba(34,29,26,.65);
+  --paper: linear-gradient(165deg, #ffffff 0%, #fffdf9 55%, #faf5ec 100%);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg); }
+body { margin: 0; font-family: var(--sans); color: var(--ink); background: transparent; position: relative; -webkit-font-smoothing: antialiased; }
+/* พื้นหลัง: แสงนวลจากมุมซ้ายบน ไล่ลงโทนงาช้างเข้มขึ้นนิดๆ (ชั้นติดจอ ไม่เลื่อนตาม) */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(120% 55% at 0% 0%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 60%),
+    radial-gradient(90% 45% at 100% 100%, rgba(214,190,150,.20) 0%, rgba(214,190,150,0) 70%),
+    linear-gradient(180deg, #fcfaf6 0%, #f8f3ea 100%);
+}
+/* เส้นทองบางสุดขอบบน */
+body::after {
+  content: ''; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 9998; pointer-events: none;
+  background: linear-gradient(90deg, rgba(200,173,123,0), #c8ad7b 15%, #e9d9b4 50%, #c8ad7b 85%, rgba(200,173,123,0));
+}
+
+h1 { font-family: var(--serif); font-weight: 600; font-size: 25px; line-height: 1.35; letter-spacing: .005em; text-align: center; margin: 2px 0 6px; color: var(--ink); text-shadow: 0 1px 0 #fff; }
+h2 { font-family: var(--serif); font-weight: 600; font-size: 18px; line-height: 1.4; }
+.sub { color: var(--muted); }
+
+/* หัวหน้า: คำอังกฤษตัวใหญ่เว้นช่อง + เส้นเพชรเล็ก */
+.kicker { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: var(--accent); text-align: center; margin: 4px 0 4px; }
+.orn { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px auto 16px; }
+.orn::before, .orn::after { content: ''; width: 46px; height: 1px; background: linear-gradient(90deg, rgba(200,173,123,0), #c8ad7b); }
+.orn::after { transform: scaleX(-1); }
+.orn i { width: 7px; height: 7px; transform: rotate(45deg); border: 1.2px solid #c8ad7b; background: linear-gradient(135deg, #fff, #f0e5d0); box-shadow: 0 2px 3px rgba(120,88,40,.18); }
+
+/* การ์ด: พื้นกระดาษไล่แสง + เงาบาง */
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--lift); }
+
+/* ปุ่มหลัก: เอสเปรสโซไล่สี ตัวอักษรงาช้าง กดแล้วยุบลงเล็กน้อย */
+.btn-main, button.btn-main {
+  background: var(--btn); color: #fbf8f2; border: 0; border-radius: 12px; font-weight: 600; letter-spacing: .01em;
+  box-shadow: var(--btn-shadow); transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn-main:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 4px 10px -8px rgba(34,29,26,.6); }
+/* ปุ่มรอง: ขาว ขอบทอง ตัวอักษรทอง */
+.btn-line { background: linear-gradient(180deg, #fff, #fbf7f0); color: var(--accent); border: 1px solid var(--gold-soft); border-radius: 12px; font-weight: 600; box-shadow: var(--lift-sm); }
+.btn-line:active { transform: translateY(1px); }
+
+input[type=search], input[type=text], input[inputmode], textarea.field {
+  font-family: var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line-2); border-radius: 12px;
+  box-shadow: inset 0 1px 2px rgba(90,64,28,.07), 0 1px 0 rgba(255,255,255,.9);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+input[type=search]:focus, input[type=text]:focus, input[inputmode]:focus { outline: none; border-color: var(--gold); box-shadow: inset 0 1px 2px rgba(90,64,28,.07), 0 0 0 3px rgba(184,154,102,.18); }
+
+/* กล่องแจ้งผลสำเร็จ */
+.ok { background: linear-gradient(180deg, #f4f9f4, #eaf3eb) !important; border: 1px solid #cfe3d3 !important; color: var(--ok) !important; box-shadow: var(--lift-sm); }
+
+/* ไอคอนเส้นบาง (SVG) */
+.ico { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

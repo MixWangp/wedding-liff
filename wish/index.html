@@ -4,47 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>คำอวยพร</title>
+<link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
 <style>
-  :root { --ink:#2f2a26; --muted:#8c8173; --accent:#b8924a; --rose:#c9753d; --rose-bg:#fbeadb; --bg:#fdfbf7; --card:#fff; --line:#eee4d2; --err:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 48px; }
-  .hero { text-align:center; padding:8px 0 14px; }
-  .hero .ic { font-size:44px; line-height:1; }
-  h1 { font-size:24px; margin:8px 0 4px; }
-  .sub { color:var(--muted); font-size:15px; line-height:1.6; margin:0; }
+  main { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
+  .hero { text-align:center; padding:0 0 4px; }
+  .hero .ic { width:58px; height:58px; margin:2px auto 8px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; color:var(--accent); border:1px solid var(--gold-soft); background:radial-gradient(circle at 30% 25%, #fff, #f3ebdd); box-shadow:inset 0 1px 0 #fff, 0 8px 18px -10px rgba(90,64,28,.45); }
+  h1 { font-size:24px; margin:4px 0 4px; }
+  .sub { font-size:15px; line-height:1.6; margin:0 0 4px; }
   button { font: inherit; cursor:pointer; border:0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:18px 16px; margin-bottom:14px; }
-  .paper { background:linear-gradient(#fffdf9,#fdf6e8); border:1px solid #eee0c4; border-radius:16px; padding:14px; box-shadow:inset 0 0 0 3px #fffdf9; }
-  .to { color:var(--rose); font-weight:800; font-size:15px; margin-bottom:6px; }
+  .card { padding:18px 16px; margin-bottom:14px; border-radius:20px; }
+  /* กระดาษเขียนคำอวยพร: ขอบคู่บางๆ แบบการ์ดเชิญ */
+  .paper { background:linear-gradient(170deg,#fffefb 0%,#fdf8ef 100%); border:1px solid #eadfc8; border-radius:16px; padding:14px; box-shadow:inset 0 0 0 4px #fffefb, inset 0 0 0 5px #f1e7d4, inset 0 2px 6px rgba(90,64,28,.05); }
+  .to { font-family:var(--serif); color:var(--accent); font-weight:600; font-size:15px; margin-bottom:6px; }
   textarea { width:100%; min-height:150px; resize:none; border:0; background:transparent; font: inherit; font-size:18px; line-height:1.7; color:var(--ink); outline:none; }
   .meta { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:14px; margin-top:6px; }
   .from { font-weight:700; color:var(--accent); }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 2px; }
-  .chip { padding:8px 12px; border-radius:999px; background:var(--rose-bg); color:var(--rose); font-size:14px; font-weight:700; }
-  .chipt { color:var(--muted); font-size:13px; margin-top:12px; }
+  .chip { padding:8px 13px; border-radius:999px; background:linear-gradient(180deg,#fff,#fbf5ee); border:1px solid #ead7c8; color:var(--apricot-t); font-size:14px; font-weight:600; box-shadow:0 3px 8px -6px rgba(90,64,28,.4); }
+  .chip:active { transform:translateY(1px); }
+  .chipt { color:var(--muted); font-size:13px; margin-top:14px; }
   .pub { display:flex; gap:10px; align-items:flex-start; margin-top:14px; font-size:15px; line-height:1.5; color:var(--ink); }
-  .pub input { width:22px; height:22px; margin-top:2px; accent-color:var(--rose); flex:none; }
-  .send { margin-top:16px; width:100%; padding:15px 0; border-radius:14px; background:var(--rose); color:#fff; font-weight:800; font-size:18px; box-shadow:0 3px 0 #9c5226; }
-  .send:active { transform:translateY(2px); box-shadow:0 1px 0 #9c5226; }
+  .pub input { width:22px; height:22px; margin-top:2px; accent-color:#86693a; flex:none; }
+  .send { margin-top:16px; width:100%; padding:15px 0; border-radius:12px; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:18px; box-shadow:var(--btn-shadow); transition:transform .12s ease; }
+  .send:active { transform:translateY(1px); }
   .send:disabled { opacity:.55; }
   .err { color:var(--err); font-size:15px; margin-top:10px; min-height:20px; line-height:1.5; }
-  .ok { display:none; background:#eef8f0; border:1px solid #bfe3c8; color:#1d6b32; font-weight:700; text-align:center; line-height:1.6; padding:14px; border-radius:14px; margin-bottom:14px; }
-  h2 { font-size:17px; margin:0 0 10px; }
-  .w { padding:12px 14px; background:#fffcf6; border:1px solid #eee0c4; border-radius:14px; margin-bottom:10px; }
+  .ok { display:none; font-weight:700; text-align:center; line-height:1.6; padding:14px; border-radius:14px; margin-bottom:14px; }
+  h2 { font-size:17px; margin:0 0 12px; }
+  .w { padding:12px 14px; background:linear-gradient(170deg,#fffefb,#fcf7ee); border:1px solid #eee3cf; border-radius:14px; margin-bottom:10px; box-shadow:0 6px 14px -12px rgba(90,64,28,.4); }
   .w p { margin:0 0 6px; line-height:1.65; white-space:pre-wrap; word-break:break-word; }
   .w small { color:var(--muted); }
   .empty { color:var(--muted); text-align:center; font-size:15px; padding:6px 0; }
 </style>
 <script src="/wedding-liff/config.js?v=14" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="/wedding-liff/gate.js?v=14" data-page="wish"></script>
+<script src="/wedding-liff/gate.js?v=16" data-page="wish"></script>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
   <div class="hero">
-    <div class="ic">💌</div>
+    <div class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5c-4.6-3.1-7.6-5.9-7.6-9.4a3.9 3.9 0 0 1 7.6-1a3.9 3.9 0 0 1 7.6 1c0 3.5-3 6.3-7.6 9.4z"/><path d="M19.3 3.2v2.6M18 4.5h2.6" stroke="#d4956a"/></svg></div>
+    <div class="kicker">Wishes</div>
     <h1>คำอวยพรถึงคู่บ่าวสาว</h1>
+    <div class="orn" style="margin-bottom:8px"><i></i></div>
     <p class="sub">เขียนสั้นๆ จากใจ เจ้าสาวและเจ้าบ่าวจะได้อ่านทุกข้อความ</p>
   </div>
 
@@ -52,14 +55,14 @@
 
   <div class="card">
     <div class="paper">
-      <div class="to">ถึง เจ้าสาวและเจ้าบ่าว 💍</div>
+      <div class="to">ถึง เจ้าสาวและเจ้าบ่าว</div>
       <textarea id="msg" maxlength="300" placeholder="ขอให้รักกันนานๆ มีความสุขมากๆ ..."></textarea>
       <div class="meta"><span class="from" id="from"></span><span id="cnt">0 / 300</span></div>
     </div>
     <div class="chipt">ไม่รู้จะเขียนอะไร? แตะเพื่อใส่ข้อความ</div>
     <div class="chips" id="chips"></div>
     <label class="pub"><input type="checkbox" id="pub" checked><span>ให้เจ้าสาวเจ้าบ่าวนำคำอวยพรของฉันไปแสดงในงานได้</span></label>
-    <button class="send" id="send">💌 ส่งคำอวยพร</button>
+    <button class="send" id="send">ส่งคำอวยพร</button>
     <div class="err" id="err"></div>
   </div>
 
@@ -123,7 +126,7 @@ $('send').addEventListener('click', async () => {
     const r = await api('wish_add', { message: text, show_public: $('pub').checked });
     if (r.ok) {
       $('msg').value = ''; upd();
-      const ok = $('okbox'); ok.style.display = 'block'; ok.textContent = 'ส่งคำอวยพรเรียบร้อย ขอบคุณมากค่ะ 💌';
+      const ok = $('okbox'); ok.style.display = 'block'; ok.textContent = 'ส่งคำอวยพรเรียบร้อย ขอบคุณมากค่ะ';
       setTimeout(() => { ok.style.display = 'none'; }, 4000);
       load(); window.scrollTo(0, 0);
     } else if (r.error === 'not_registered') { WL.go('seat', 'wish'); }
@@ -131,9 +134,9 @@ $('send').addEventListener('click', async () => {
     else if (r.error === 'busy') { err.textContent = WL.BUSY_TEXT; }
     else { err.textContent = 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'; }
   } catch (e) { if (e.message !== 'auth') err.textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; }
-  finally { b.disabled = false; b.textContent = '💌 ส่งคำอวยพร'; }
+  finally { b.disabled = false; b.textContent = 'ส่งคำอวยพร'; }
 });
 </script>
-<script src="/wedding-liff/nav.js?v=14"></script>
+<script src="/wedding-liff/nav.js?v=16"></script>
 </body>
 </html>

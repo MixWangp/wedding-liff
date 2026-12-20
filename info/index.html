@@ -4,55 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ตารางงานและเมนู</title>
+<link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
 <style>
-  :root { --ink:#2f2a26; --muted:#8c8173; --accent:#b8924a; --bg:#fdfbf7; --card:#fff; --line:#eee4d2; --church:#c9753d; --church-bg:#fbeadb; --hotel:#b8924a; --hotel-bg:#fbf3e2; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
-  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
-  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 18px; line-height:1.5; }
+  main { max-width: 480px; margin: 0 auto; padding: 14px 16px 40px; }
+  .sub { text-align:center; font-size:15px; margin:0 0 18px; line-height:1.6; }
   button { font: inherit; cursor: pointer; border: 0; }
-  .tip { text-align:center; color:var(--muted); font-size:14px; margin:16px 4px 0; line-height:1.6; }
+  .tip { text-align:center; color:var(--muted); font-size:14px; margin:18px 4px 0; line-height:1.6; }
   .alt { display:none; text-align:center; margin-top:10px; }
-  .alt a { color:var(--accent); font-size:14px; text-decoration:underline; }
+  .alt a { color:var(--accent); font-size:14px; text-decoration:underline; text-underline-offset:3px; }
+  .sec { margin-top:24px; }
+  .sec h2 { font-size:18px; margin:0 0 4px; }
+  .sec .hint { color:var(--muted); font-size:14px; margin:0 0 10px; }
+  .pic { width:100%; border-radius:14px; border:1px solid var(--line); background:#fff; display:block; cursor:zoom-in; box-shadow:var(--lift); }
+  .slot { display:none; }
+  .zoom { position:fixed; inset:0; background:rgba(20,16,13,.94); z-index:9; display:none; overflow:auto; -webkit-overflow-scrolling:touch; touch-action: pan-x pan-y pinch-zoom; }
+  .zoom img { width:230%; max-width:none; display:block; }
+  .zoom .x { position:fixed; top:12px; right:12px; width:44px; height:44px; border-radius:50%; background:linear-gradient(180deg,#fff,#f6f0e5); color:var(--ink); font-size:22px; z-index:10; box-shadow:0 6px 16px -6px rgba(0,0,0,.5); }
+  .note { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:14px; margin-top:22px; box-shadow:var(--lift); }
+  .note h2 { font-size:17px; margin:0 0 6px; }
+  .note p { margin:0; color:var(--muted); font-size:15px; line-height:1.6; }
+  .icir { width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; border:1px solid var(--gold-soft); background:radial-gradient(circle at 30% 25%, #fff, #f3ebdd); box-shadow:inset 0 1px 0 #fff, 0 6px 14px -8px rgba(90,64,28,.4); }
   .date { text-align:center; color:var(--accent); font-weight:700; margin:0 0 16px; font-size:16px; }
   .tl { position:relative; margin:8px 0 0; padding-left:0; }
   .ev { display:flex; gap:12px; margin-bottom:14px; }
-  .when { width:84px; flex:none; text-align:right; padding-top:16px; font-weight:700; font-size:15px; line-height:1.4; }
-  .when small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
-  .box { flex:1; background:var(--card); border:1px solid var(--line); border-left-width:5px; border-radius:14px; padding:14px 14px 14px; }
-  .ev.church .box { border-left-color:var(--church); } .ev.church .when { color:var(--church); }
-  .ev.hotel .box { border-left-color:var(--hotel); } .ev.hotel .when { color:var(--hotel); }
-  .box .ic { font-size:26px; }
-  .box .ti { font-size:17px; font-weight:700; margin:4px 0 2px; }
+  .when { width:76px; flex:none; text-align:right; padding-top:18px; font-family:var(--display); font-weight:600; font-size:22px; line-height:1.2; }
+  .when small { display:block; font-family:var(--sans); font-weight:400; color:var(--muted); font-size:12px; }
+  .box { flex:1; background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:14px; box-shadow:var(--lift); }
+  .ev.church .when, .ev.church .box .ic { color:var(--apricot-t); }
+  .ev.hotel .when, .ev.hotel .box .ic { color:var(--accent); }
+  .box .ic { width:44px; height:44px; font-size:20px; }
+  .box .ti { font-family:var(--serif); font-size:17px; font-weight:600; margin:8px 0 2px; }
   .box .pl { font-size:15px; color:var(--muted); line-height:1.5; }
-  .box .btn { margin-top:10px; padding:9px 16px; border-radius:10px; font-size:15px; font-weight:700; color:#fff; }
-  .ev.church .btn { background:var(--church); } .ev.hotel .btn { background:var(--hotel); }
-  .sec { margin-top:22px; }
-  .sec h2 { font-size:18px; margin:0 0 4px; }
-  .sec .hint { color:var(--muted); font-size:14px; margin:0 0 10px; }
-  .pic { width:100%; border-radius:14px; border:1px solid var(--line); background:#fff; display:block; cursor:zoom-in; }
-  .slot { display:none; }
-  .zoom { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:9; display:none; overflow:auto; -webkit-overflow-scrolling:touch; touch-action: pan-x pan-y pinch-zoom; }
-  .zoom img { width:230%; max-width:none; display:block; }
-  .zoom .x { position:fixed; top:12px; right:12px; width:44px; height:44px; border-radius:50%; background:#fff; color:#333; font-size:24px; z-index:10; }
-  .note { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:22px; }
-  .note h2 { font-size:17px; margin:0 0 6px; }
-  .note p { margin:0; color:var(--muted); font-size:15px; line-height:1.6; }
+  .box .btn { margin-top:10px; padding:9px 16px; border-radius:10px; font-size:15px; font-weight:600; }
+  .ev.church .btn { background:linear-gradient(180deg,#fff,#fbf7f0); color:var(--accent); border:1px solid var(--gold-soft); box-shadow:var(--lift-sm); }
+  .ev.hotel .btn { background:var(--btn); color:#fbf8f2; box-shadow:var(--btn-shadow); }
 </style>
 <script src="/wedding-liff/config.js?v=14" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="/wedding-liff/gate.js?v=14" data-page="info"></script>
+<script src="/wedding-liff/gate.js?v=16" data-page="info"></script>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
+  <div class="kicker">Schedule</div>
   <h1>ตารางงาน</h1>
+  <div class="orn"><i></i></div>
   <p class="sub">เสาร์ที่ 10 กรกฎาคม 2570</p>
   <div class="tl">
     <div class="ev church">
       <div class="when">13:00<small>ถึง 14:00 น.</small></div>
       <div class="box">
-        <div class="ic">⛪</div>
+        <div class="ic icir"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v4M10.3 4.2h3.4"/><path d="M6.5 20.5v-8.2L12 7.5l5.5 4.8v8.2z"/><path d="M10 20.5v-3.4a2 2 0 0 1 4 0v3.4"/><path d="M3.5 20.5h17"/></svg></div>
         <div class="ti">พิธีเข้าโบสถ์</div>
         <div class="pl">อาสนวิหารอัสสัมชัญ บางรัก</div>
         <button class="btn" data-go="church">นำทางไปที่นี่</button>
@@ -61,7 +63,7 @@
     <div class="ev hotel">
       <div class="when">17:00<small>ถึง 22:00 น.</small></div>
       <div class="box">
-        <div class="ic">🥂</div>
+        <div class="ic icir"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 3.5h4.2l-.3 5.3a2 2 0 0 1-3.6 0z"/><path d="M9.3 10.4v8.6M7 19.5h4.6"/><path d="M13.3 4.6l4 1.1-1.6 4.9a2 2 0 0 1-3.5-.9z"/><path d="M14.4 11.2l-2 8.3M10.9 19.2l4.4 1.2"/></svg></div>
         <div class="ti">งานเลี้ยงฉลองมงคลสมรส</div>
         <div class="pl">โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ</div>
         <button class="btn" data-go="hotel">นำทางไปที่นี่</button>
@@ -125,6 +127,6 @@ document.querySelectorAll('.slot').forEach((sec) => {
 document.getElementById('zx').addEventListener('click', () => { document.getElementById('zoom').style.display = 'none'; });
 </script>
 <script>document.addEventListener("gate-ok",function(){document.getElementById("content").style.visibility="visible";});if(window.GATE_ME)document.getElementById("content").style.visibility="visible";</script>
-<script src="/wedding-liff/nav.js?v=14"></script>
+<script src="/wedding-liff/nav.js?v=16"></script>
 </body>
 </html>

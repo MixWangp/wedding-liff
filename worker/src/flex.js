@@ -19,12 +19,20 @@ const WEDDING = {
   hotel: { start: '17:00', time: '17:00 - 22:00 น.', label: 'งานเลี้ยงฉลองมงคลสมรส', name: 'โรงแรมเดอะ โฟร์วิงส์ กรุงเทพ', lat: '13.7247581', lng: '100.5689468' },
 };
 
-const C = { ink: '#2f2a26', muted: '#8c8173', gold: '#b8924a', goldDark: '#8a6a2e', goldBg: '#fbf3e2', church: '#c9753d', churchBg: '#fbeadb', line: '#eee4d2', soft: '#f6efe2' };
-
 // ลิงก์เปิดหน้า LIFF: ถ้าตั้ง LIFF แยกหน้าไว้ใช้ตัวนั้น (เปิดเร็วกว่า ไม่ต้องโหลด 2 รอบ) ไม่งั้นใช้ตัวหลัก + path
 function liffUrl_(page) {
   return LIFF_PAGE[page] ? 'https://liff.line.me/' + LIFF_PAGE[page] : LIFF_BASE + '/' + page;
 }
+
+// ===== การ์ด Flex ธีม Ivory & Champagne (minimal + แสงเงาบางๆ) =====
+// แสง/มิติ: Flex ไม่มีเงา จึงใช้ไล่สี (linearGradient) แทน — หัวการ์ดสว่างมุมซ้ายบนไล่ลงโทนทองอ่อน, เส้นทองบนสุด,
+// แถบเงาจางใต้หัวการ์ด และปุ่มเอสเปรสโซไล่สีให้ดูนูนเล็กน้อย
+const C = {
+  ink: '#2B2622', muted: '#75695D', gold: '#B89A66', goldText: '#86693A', goldSoft: '#D9C49A',
+  apricot: '#D4956A', apricotText: '#9E5A34', ivory: '#FBF8F2', ivoryDeep: '#F3EBDD', line: '#EFE7D8', pearl: '#FFFFFF',
+  btnTop: '#3E3630', btnBottom: '#221D1A',
+};
+const IMG = { hero: SITE_BASE + '/flex/welcome-hero.png?v=2', ornament: SITE_BASE + '/flex/ornament.png?v=1' };
 
 // ลิงก์นำทาง Google Maps (openExternalBrowser=1 ให้ไลน์เปิดนอกเบราว์เซอร์ของไลน์ → แอปแผนที่ของเครื่อง)
 function mapUrl_(p) {
@@ -35,16 +43,79 @@ function txt_(text, opt) {
   return Object.assign({ type: 'text', text: String(text || ' ') }, opt || {});
 }
 
-function btn_(label, uri, primary) {
+// คำอังกฤษตัวใหญ่เว้นช่อง (ลายเล็กๆ เหนือหัวข้อ) เช่น 'WEDDING GIFT' → 'W E D D I N G · G I F T'
+function kicker_(en, opt) {
+  const spaced = String(en).split(' ').map((w) => w.split('').join(' ')).join(' · ');
+  return txt_(spaced, Object.assign({ size: 'xxs', color: C.goldText, align: 'center', weight: 'bold' }, opt || {}));
+}
+
+function grad_(angle, start, end, center) {
+  const g = { type: 'linearGradient', angle: angle, startColor: start, endColor: end };
+  if (center) g.centerColor = center;
+  return g;
+}
+
+// เส้นทองบนสุดของการ์ด (ไล่สีทอง → สว่างตรงกลาง เหมือนแสงตกกระทบ)
+function goldTop_() {
+  return { type: 'box', layout: 'vertical', height: '3px', background: grad_('90deg', C.goldSoft, C.goldSoft, '#E9D9B4'), contents: [] };
+}
+
+// เส้นคั่นเพชรเล็ก (รูป)
+function ornament_(margin) {
+  return { type: 'image', url: IMG.ornament, size: '150px', aspectRatio: '15:1', aspectMode: 'fit', margin: margin || 'md' };
+}
+
+// หัวการ์ด: เส้นทอง + พื้นไล่แสง + เงาจางใต้หัว
+function head_(contents) {
   return {
-    type: 'button',
-    style: primary ? 'primary' : 'secondary',
-    color: primary ? C.gold : C.soft,
-    height: 'sm',
-    action: { type: 'uri', label: label, uri: uri },
+    type: 'box',
+    layout: 'vertical',
+    paddingAll: '0px',
+    contents: [
+      goldTop_(),
+      { type: 'box', layout: 'vertical', paddingTop: '20px', paddingBottom: '16px', paddingStart: '20px', paddingEnd: '20px', background: grad_('160deg', '#FFFFFF', C.ivoryDeep, C.ivory), contents: contents },
+      { type: 'box', layout: 'vertical', height: '7px', background: grad_('180deg', '#EADFCB', '#FFFFFF'), contents: [] },
+    ],
   };
 }
 
+// ปุ่มแบบกล่อง (กำหนดสีตัวอักษร/ขอบเองได้): primary = เอสเปรสโซไล่สี ตัวอักษรงาช้าง / ไม่ใช่ = ขาว ขอบทอง ตัวอักษรทอง
+function btn_(label, action, primary, opt) {
+  const box = primary
+    ? { background: grad_('180deg', C.btnTop, C.btnBottom) }
+    : { backgroundColor: C.pearl, borderWidth: '1px', borderColor: C.gold };
+  return Object.assign(
+    {
+      type: 'box',
+      layout: 'vertical',
+      cornerRadius: '10px',
+      paddingTop: '12px',
+      paddingBottom: '12px',
+      action: action,
+      contents: [txt_(action.label, { size: 'sm', weight: 'bold', align: 'center', color: primary ? C.ivory : C.goldText })],
+    },
+    box,
+    opt || {}
+  );
+}
+function uriAct_(label, uri) {
+  return { type: 'uri', label: label, uri: uri };
+}
+
+function footer_(buttons) {
+  return { type: 'box', layout: 'vertical', spacing: 'sm', paddingTop: '4px', paddingBottom: '18px', paddingStart: '18px', paddingEnd: '18px', contents: buttons };
+}
+
+function bubble_(header, body, footer, hero) {
+  const b = { type: 'bubble', size: 'mega', styles: { header: { backgroundColor: C.pearl }, body: { backgroundColor: C.pearl }, footer: { backgroundColor: C.pearl } } };
+  if (hero) b.hero = hero;
+  if (header) b.header = header;
+  b.body = body;
+  if (footer) b.footer = footer;
+  return b;
+}
+
+// แถวเวลา + สถานที่ (โบสถ์ใช้สีพีช งานเลี้ยงใช้สีทอง)
 function placeRow_(p, color) {
   return {
     type: 'box',
@@ -66,36 +137,20 @@ function placeRow_(p, color) {
   };
 }
 
-// Flex 1: การ์ดต้อนรับ (หลังเพิ่มเพื่อน)
 // Flex 1: การ์ดต้อนรับแบบเลื่อนได้ (carousel)
 // ใบแรก = การ์ดต้อนรับ + ปุ่มลงทะเบียน / เลื่อนไปทางขวา = การ์ดแผนที่ (โบสถ์ + งานเลี้ยงในใบเดียว) พร้อมปุ่มเปิด Google Maps แยกแต่ละที่
 function welcomeFlex_() {
   return {
     type: 'flex',
     altText: 'ยินดีต้อนรับสู่งานแต่ง ' + WEDDING.couple + ' ' + WEDDING.date,
-    contents: {
-      type: 'carousel',
-      contents: [welcomeBubble_(), mapsBubble_()],
-    },
+    contents: { type: 'carousel', contents: [welcomeBubble_(), mapsBubble_()] },
   };
 }
 
 function welcomeBubble_() {
-  return {
-    type: 'bubble',
-    size: 'mega',
-    header: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: C.goldBg,
-      paddingAll: '20px',
-      contents: [
-        txt_('WELCOME', { size: 'xs', weight: 'bold', color: C.gold, align: 'center' }),
-        txt_(WEDDING.couple, { size: 'xxl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
-        txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
-      ],
-    },
-    body: {
+  return bubble_(
+    null,
+    {
       type: 'box',
       layout: 'vertical',
       spacing: 'lg',
@@ -103,128 +158,19 @@ function welcomeBubble_() {
       contents: [
         txt_('ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา', { size: 'sm', color: C.ink, wrap: true, align: 'center' }),
         { type: 'separator', color: C.line },
-        placeRow_(WEDDING.church, C.church),
-        placeRow_(WEDDING.hotel, C.gold),
-        { type: 'separator', color: C.line },
-        txt_('กดลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ อัลบั้มรูป และส่งคำอวยพร (เมนูงานเลี้ยงและแผนที่ กดดูจากเมนูด้านล่างได้เลย)', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
+        placeRow_(WEDDING.church, C.apricotText),
+        placeRow_(WEDDING.hotel, C.goldText),
+        ornament_('md'),
+        txt_('ลงทะเบียนชื่อของคุณก่อน เพื่อดูโต๊ะ อัลบั้มรูป และส่งคำอวยพร (เมนูงานเลี้ยงและแผนที่ กดดูจากเมนูด้านล่างได้เลย)', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
       ],
     },
-    footer: {
-      type: 'box',
-      layout: 'vertical',
-      spacing: 'sm',
-      paddingAll: '16px',
-      contents: [
-        btn_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat'), true),
-      ],
-    },
-  };
+    footer_([btn_('ลงทะเบียน / ดูโต๊ะ', uriAct_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat')), true)]),
+    { type: 'image', url: IMG.hero, size: 'full', aspectRatio: '26:15', aspectMode: 'cover' }
+  );
 }
 
-// การ์ดใส่ซอง (ตอบเมื่อกดปุ่ม "ใส่ซอง" ใน Rich Menu หรือพิมพ์ "ใส่ซอง")
-// แสดงเลขบัญชีตัวใหญ่ + ปุ่มคัดลอก (clipboard action) + ปุ่มแนบสลิปที่เปิดหน้า LIFF gift
-// ไม่แสดง QR พร้อมเพย์ เพราะแขกสแกน QR บนจอมือถือตัวเองไม่ได้
-function giftFlex_() {
-  const row = (label, value, opt) => ({
-    type: 'box',
-    layout: 'vertical',
-    contents: [txt_(label, { size: 'xs', color: C.muted }), txt_(value, Object.assign({ size: 'md', color: C.ink, weight: 'bold', wrap: true }, opt || {}))],
-  });
-  return {
-    type: 'flex',
-    altText: 'ใส่ซอง ' + WEDDING.couple + ' · ' + BANK.name + ' ' + BANK.accShow,
-    contents: {
-      type: 'bubble',
-      size: 'mega',
-      header: {
-        type: 'box',
-        layout: 'vertical',
-        backgroundColor: C.goldBg,
-        paddingAll: '20px',
-        contents: [
-          txt_('ใส่ซองออนไลน์', { size: 'sm', weight: 'bold', color: C.gold, align: 'center' }),
-          txt_(WEDDING.couple, { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
-        ],
-      },
-      body: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'lg',
-        paddingAll: '20px',
-        contents: [
-          {
-            // แถวธนาคาร + โลโก้ธนาคารขนาดเล็กชิดขวา
-            type: 'box',
-            layout: 'horizontal',
-            spacing: 'md',
-            contents: [
-              Object.assign(row('ธนาคาร', BANK.name), { flex: 1 }),
-              { type: 'image', url: BANK.logo, size: '48px', aspectRatio: '1:1', aspectMode: 'fit', flex: 0, gravity: 'center' },
-            ],
-          },
-          row('ชื่อบัญชี', BANK.accName),
-          row('เลขที่บัญชี', BANK.accShow, { size: 'xxl', color: C.gold }),
-          { type: 'separator', color: C.line },
-          txt_('โอนเสร็จแล้ว กด "แนบสลิป / แจ้งยอด" เพื่อแจ้งบ่าวสาว (ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องแจ้ง)', { size: 'xs', color: C.muted, wrap: true }),
-        ],
-      },
-      footer: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'sm',
-        paddingAll: '16px',
-        contents: [
-          { type: 'button', style: 'primary', color: C.church, height: 'sm', action: { type: 'clipboard', label: 'คัดลอกเลขบัญชี', clipboardText: BANK.accNo } },
-          btn_('แนบสลิป / แจ้งยอด', liffUrl_('gift'), true),
-        ],
-      },
-    },
-  };
-}
-
-// การ์ดแผนที่ใบเดียว (ตอบเมื่อกดปุ่ม "แผนที่" ใน Rich Menu หรือพิมพ์ "แผนที่")
-function mapsFlex_() {
-  return { type: 'flex', altText: 'แผนที่การเดินทาง งานแต่ง ' + WEDDING.couple, contents: mapsBubble_() };
-}
-
-// การ์ดแผนที่: โบสถ์และงานเลี้ยงอยู่ในใบเดียว แต่ละที่มีปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
-function mapsBubble_() {
-  const place = (p, color) => ({
-    type: 'box',
-    layout: 'vertical',
-    spacing: 'sm',
-    contents: [
-      txt_(p.start + ' · ' + p.label, { size: 'sm', weight: 'bold', color: color }),
-      txt_(p.name, { size: 'lg', weight: 'bold', color: C.ink, wrap: true }),
-      txt_(p.time, { size: 'xs', color: C.muted }),
-      Object.assign(btn_('เปิด Google Maps', mapUrl_(p), true), { color: color, margin: 'md' }),
-    ],
-  });
-  return {
-    type: 'bubble',
-    size: 'mega',
-    header: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: C.goldBg,
-      paddingAll: '20px',
-      contents: [
-        txt_('แผนที่การเดินทาง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center' }),
-        txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
-      ],
-    },
-    body: {
-      type: 'box',
-      layout: 'vertical',
-      spacing: 'lg',
-      paddingAll: '20px',
-      contents: [place(WEDDING.church, C.church), { type: 'separator', color: C.line }, place(WEDDING.hotel, C.gold)],
-    },
-  };
-}
-
-// การ์ดเมนูงานเลี้ยง: เวลาเริ่มงานด้านบน + รายการอาหารเรียงเลข
-function menuFlex_(menu) {
+// การ์ดเมนูงานเลี้ยง: เวลาเริ่มงานด้านบน + รายการอาหารเรียงเลข (เลขในวงกลมขอบทอง)
+function menuCard_(menu) {
   menu = Array.isArray(menu) ? menu : [];
   const items = menu.length
     ? menu.map((m, i) => ({
@@ -238,17 +184,18 @@ function menuFlex_(menu) {
             width: '26px',
             height: '26px',
             cornerRadius: '13px',
-            backgroundColor: C.goldBg,
+            borderWidth: '1px',
+            borderColor: C.goldSoft,
+            background: grad_('160deg', '#FFFFFF', C.ivoryDeep),
             justifyContent: 'center',
-            contents: [txt_(String(i + 1), { size: 'xs', weight: 'bold', color: C.gold, align: 'center' })],
+            contents: [txt_(String(i + 1), { size: 'xs', weight: 'bold', color: C.goldText, align: 'center' })],
           },
           {
             type: 'box',
             layout: 'vertical',
             flex: 1,
-            contents: [txt_(m.dish, { size: 'sm', weight: 'bold', color: C.ink, wrap: true })].concat(
-              m.note ? [txt_(m.note, { size: 'xs', color: C.muted, wrap: true })] : []
-            ),
+            justifyContent: 'center',
+            contents: [txt_(m.dish, { size: 'sm', weight: 'bold', color: C.ink, wrap: true })].concat(m.note ? [txt_(m.note, { size: 'xs', color: C.muted, wrap: true })] : []),
           },
         ],
       }))
@@ -256,22 +203,111 @@ function menuFlex_(menu) {
   return {
     type: 'flex',
     altText: 'เมนูงานเลี้ยง ' + WEDDING.couple + ' · งานเลี้ยงเริ่ม ' + PARTY_START,
-    contents: {
-      type: 'bubble',
-      size: 'mega',
-      header: {
+    contents: bubble_(
+      head_([
+        kicker_('DINNER MENU'),
+        txt_('เมนูงานเลี้ยง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+        txt_('งานเลี้ยงเริ่ม ' + PARTY_START, { size: 'sm', weight: 'bold', color: C.goldText, align: 'center', margin: 'sm' }),
+      ]),
+      { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: items.concat([ornament_('lg')]) }
+    ),
+  };
+}
+
+// การ์ดใส่ซอง (ตอบเมื่อกดปุ่ม "ใส่ซอง" ใน Rich Menu หรือพิมพ์ "ใส่ซอง")
+// แสดงเลขบัญชีตัวใหญ่ในกรอบงาช้าง + ปุ่มคัดลอก (clipboard action) + ปุ่มแนบสลิปที่เปิดหน้า LIFF gift
+// ไม่แสดง QR พร้อมเพย์ เพราะแขกสแกน QR บนจอมือถือตัวเองไม่ได้
+function giftFlex_() {
+  const row = (label, value) => ({
+    type: 'box',
+    layout: 'vertical',
+    contents: [txt_(label, { size: 'xs', color: C.muted }), txt_(value, { size: 'md', color: C.ink, weight: 'bold', wrap: true })],
+  });
+  return {
+    type: 'flex',
+    altText: 'ใส่ซอง ' + WEDDING.couple + ' · ' + BANK.name + ' ' + BANK.accShow,
+    contents: bubble_(
+      head_([kicker_('WEDDING GIFT'), txt_('ใส่ซองออนไลน์', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' })]),
+      {
         type: 'box',
         layout: 'vertical',
-        backgroundColor: C.goldBg,
+        spacing: 'lg',
         paddingAll: '20px',
         contents: [
-          txt_('งานเลี้ยงเริ่ม ' + PARTY_START, { size: 'md', weight: 'bold', color: C.gold, align: 'center' }),
-          txt_('เมนูงานเลี้ยง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+          {
+            // แถวธนาคาร + โลโก้ธนาคารขนาดเล็กชิดขวา
+            type: 'box',
+            layout: 'horizontal',
+            spacing: 'md',
+            contents: [
+              Object.assign(row('ธนาคาร', BANK.name), { flex: 1 }),
+              { type: 'image', url: BANK.logo, size: '44px', aspectRatio: '1:1', aspectMode: 'fit', flex: 0, gravity: 'center' },
+            ],
+          },
+          row('ชื่อบัญชี', BANK.accName),
+          {
+            // เลขบัญชีในกรอบงาช้าง ไล่แสงอ่อนๆ
+            type: 'box',
+            layout: 'vertical',
+            cornerRadius: '12px',
+            borderWidth: '1px',
+            borderColor: C.line,
+            paddingAll: '14px',
+            background: grad_('160deg', '#FFFFFF', C.ivoryDeep, C.ivory),
+            contents: [
+              txt_('เลขที่บัญชี', { size: 'xs', color: C.muted, align: 'center' }),
+              txt_(BANK.accShow, { size: 'xxl', weight: 'bold', color: C.ink, align: 'center', margin: 'xs' }),
+            ],
+          },
+          txt_('โอนเสร็จแล้ว กด "แนบสลิป / แจ้งยอด" เพื่อแจ้งบ่าวสาว (ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องแจ้ง)', { size: 'xs', color: C.muted, wrap: true, align: 'center' }),
         ],
       },
-      body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: items },
-    },
+      footer_([
+        btn_('คัดลอกเลขบัญชี', { type: 'clipboard', label: 'คัดลอกเลขบัญชี', clipboardText: BANK.accNo }, true),
+        btn_('แนบสลิป / แจ้งยอด', uriAct_('แนบสลิป / แจ้งยอด', liffUrl_('gift')), false),
+      ])
+    ),
   };
+}
+
+// การ์ดแผนที่ใบเดียว (ตอบเมื่อกดปุ่ม "แผนที่" ใน Rich Menu หรือพิมพ์ "แผนที่")
+function mapsFlex_() {
+  return { type: 'flex', altText: 'แผนที่การเดินทาง งานแต่ง ' + WEDDING.couple, contents: mapsBubble_() };
+}
+
+// การ์ดแผนที่: โบสถ์และงานเลี้ยงอยู่ในใบเดียว แต่ละที่มีปุ่มนำทางด้วย Google Maps (เปิดแอปแผนที่ของเครื่อง)
+function mapsBubble_() {
+  const place = (p, color, primary) => ({
+    type: 'box',
+    layout: 'vertical',
+    spacing: 'sm',
+    contents: [
+      txt_(p.start + ' · ' + p.label, { size: 'sm', weight: 'bold', color: color }),
+      txt_(p.name, { size: 'lg', weight: 'bold', color: C.ink, wrap: true }),
+      txt_(p.time, { size: 'xs', color: C.muted }),
+      btn_('เปิด Google Maps', uriAct_('เปิด Google Maps', mapUrl_(p)), primary, { margin: 'md' }),
+    ],
+  });
+  return bubble_(
+    head_([
+      kicker_('DIRECTIONS'),
+      txt_('แผนที่การเดินทาง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
+      txt_(WEDDING.date, { size: 'sm', color: C.muted, align: 'center', margin: 'sm' }),
+    ]),
+    {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'lg',
+      paddingAll: '20px',
+      contents: [place(WEDDING.church, C.apricotText, false), ornament_('md'), place(WEDDING.hotel, C.goldText, true)],
+    }
+  );
+}
+// ===== จบการ์ดธีม =====
+
+// เมนู: Worker ได้รายการอาหารจาก KV (Apps Script อ่านจากชีตเอง)
+function menuFlex_(menu) {
+  return menuCard_(menu);
 }
 
 export { welcomeFlex_ as welcomeFlex, mapsFlex_ as mapsFlex, giftFlex_ as giftFlex, menuFlex_ as menuFlex, liffUrl_ as liffUrl };

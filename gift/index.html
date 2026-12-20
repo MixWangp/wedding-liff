@@ -4,54 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ใส่ซอง</title>
+<link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
 <style>
-  :root { --ink:#2f2a26; --muted:#8c8173; --accent:#b8924a; --bg:#fdfbf7; --card:#fff; --line:#eee4d2; --kb:#b8924a; --kb-bg:#f8efdc; --err:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
-  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 16px; line-height:1.5; }
+  main { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
+  .sub { text-align:center; font-size:15px; margin:0 0 18px; line-height:1.6; }
   button { font: inherit; cursor: pointer; border: 0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 16px; margin-bottom:14px; }
-  .bk { text-align:center; margin-bottom:10px; min-height:40px; }
+  .card { padding:18px 16px; margin-bottom:14px; }
+  .bk { text-align:center; margin-bottom:6px; min-height:40px; }
   .bk img { max-height:64px; max-width:70%; }
-  .badge { display:none; background:var(--kb); color:#fff; font-weight:700; font-size:18px; padding:8px 18px; border-radius:999px; }
-  .lbl { color:var(--muted); font-size:14px; margin-top:10px; }
+  .badge { display:none; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:17px; padding:8px 18px; border-radius:999px; }
+  .lbl { color:var(--muted); font-size:13px; margin-top:12px; }
   .val { font-size:17px; font-weight:700; margin-top:2px; }
-  .acct { font-size:28px; font-weight:800; letter-spacing:1px; color:var(--kb); margin-top:2px; }
-  .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:#c9753d; color:#fff; font-weight:800; font-size:17px; box-shadow:0 3px 0 #9c5226; }
-  .copy:active { transform:translateY(2px); box-shadow:0 1px 0 #9c5226; }
-  .copy.done { background:#8a6a2e; box-shadow:0 3px 0 #6b511f; }
+  /* เลขบัญชีในกรอบงาช้างไล่แสง */
+  .acct { font-size:28px; font-weight:800; letter-spacing:1.5px; color:var(--ink); text-align:center; margin-top:6px; padding:14px 8px; border-radius:14px; border:1px solid var(--line-2); background:radial-gradient(120% 140% at 20% 0%, #fff 0%, #fbf7f0 55%, #f3ebdd 100%); box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 rgba(184,154,102,.12); }
+  .copy { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:17px; box-shadow:var(--btn-shadow); transition:transform .12s ease; }
+  .copy:active { transform:translateY(1px); }
+  .copy.done { background:linear-gradient(180deg,#9a7d4b,#7a6034); }
   .qrbox { text-align:center; }
   .qr { width:100%; max-width:320px; border-radius:12px; border:1px solid var(--line); display:block; margin:10px auto 0; }
   .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
   h2 { font-size:18px; margin:0 0 10px; }
-  .inp { width:100%; font: inherit; font-size:22px; font-weight:700; padding:12px 14px; border:2px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); }
-  .inp:focus { outline:none; border-color:var(--accent); }
-  .pick { margin-top:14px; width:100%; padding:13px 0; border-radius:12px; background:#f7f0e2; color:var(--accent); font-weight:700; font-size:16px; border:2px dashed var(--accent); }
-  .thumb { display:none; max-width:100%; max-height:260px; margin:12px auto 0; border-radius:10px; border:1px solid var(--line); }
-  .send { margin-top:16px; width:100%; padding:14px 0; border-radius:14px; background:var(--accent); color:#fff; font-weight:800; font-size:18px; }
+  .inp { width:100%; font: inherit; font-size:22px; font-weight:700; padding:12px 14px; }
+  .pick { margin-top:14px; width:100%; padding:13px 0; border-radius:12px; background:linear-gradient(180deg,#fff,#fbf7f0); color:var(--accent); font-weight:600; font-size:16px; border:1px solid var(--gold-soft); box-shadow:var(--lift-sm); }
+  .pick:active { transform:translateY(1px); }
+  .thumb { display:none; max-width:100%; max-height:260px; margin:12px auto 0; border-radius:12px; border:1px solid var(--line); box-shadow:var(--lift-sm); }
+  .send { margin-top:16px; width:100%; padding:14px 0; border-radius:12px; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:18px; box-shadow:var(--btn-shadow); transition:transform .12s ease; }
+  .send:active { transform:translateY(1px); }
   .send:disabled { opacity:.55; }
   .err { color:var(--err); font-size:15px; margin-top:10px; min-height:20px; line-height:1.5; }
-  .ok { background:#eef8f0; border:1px solid #bfe3c8; border-radius:14px; padding:14px; margin-bottom:14px; text-align:center; color:#1d6b32; font-weight:700; line-height:1.6; display:none; }
-  .row { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .ok { border-radius:14px; padding:14px; margin-bottom:14px; text-align:center; font-weight:700; line-height:1.6; display:none; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:15px; }
   .row:last-child { border-bottom:0; }
   .row small { color:var(--muted); display:block; }
-  .st { font-size:13px; padding:2px 10px; border-radius:999px; background:#f7f0e2; color:var(--accent); white-space:nowrap; align-self:center; }
+  .st { font-size:13px; padding:2px 10px; border-radius:999px; border:1px solid var(--line-2); background:#f6f0e5; color:var(--accent); white-space:nowrap; align-self:center; }
 </style>
 <script src="/wedding-liff/config.js?v=14" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="/wedding-liff/gate.js?v=14" data-page="gift"></script>
+<script src="/wedding-liff/gate.js?v=16" data-page="gift"></script>
 <style>
   .qr { font-size:14px; margin-top:8px; line-height:1.5; }
-  .qr.good { color:#1d6b32; } .qr.warn { color:#b26a00; }
-  .qr.wait { color:var(--muted); } .qr.wait::before { content:''; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border-radius:50%; border:2px solid #eee4d2; border-top-color:var(--accent); animation:qspin .8s linear infinite; }
+  .qr.good { color:var(--ok); } .qr.warn { color:var(--apricot-t); }
+  .qr.wait { color:var(--muted); } .qr.wait::before { content:''; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--gold); animation:qspin .8s linear infinite; }
   @keyframes qspin { to { transform:rotate(360deg); } }
 </style>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
+  <div class="kicker">Wedding Gift</div>
   <h1>ใส่ซอง</h1>
+  <div class="orn"><i></i></div>
   <p class="sub">โอนเข้าบัญชีด้านล่าง แล้วแนบสลิปที่นี่<br>(ถ้าให้เป็นเงินสดในวันงาน ไม่ต้องกรอกหน้านี้)</p>
 
   <div class="ok" id="okbox"></div>
@@ -64,14 +66,14 @@
     <div class="lbl">ธนาคาร</div><div class="val">ธนาคารกสิกรไทย</div>
     <div class="lbl">ชื่อบัญชี</div><div class="val">นาย ชนวิชญ์ หวังภุชเคนทร์</div>
     <div class="lbl">เลขที่บัญชี</div><div class="acct">662-2-13283-2</div>
-    <button class="copy" id="copy">📋 คัดลอกเลขบัญชี</button>
+    <button class="copy" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg> คัดลอกเลขบัญชี</button>
   </div>
 
   <div class="card">
     <h2>แจ้งการโอน</h2>
     <div class="lbl" style="margin-top:0">จำนวนเงินที่ใส่ซอง (บาท)</div>
     <input class="inp" id="amt" inputmode="decimal" autocomplete="off" placeholder="เช่น 1,000">
-    <button class="pick" id="pick">📎 แนบสลิปการโอน</button>
+    <button class="pick" id="pick"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg> แนบสลิปการโอน</button>
     <input type="file" id="file" accept="image/*" style="display:none">
     <img class="thumb" id="thumb" alt="สลิป">
     <div class="qr" id="qr"></div>
@@ -91,6 +93,9 @@ if (window.GATE_ME) document.getElementById("content").style.visibility = "visib
 
 const ACCOUNT_NO = '6622132832';
 const $ = (id) => document.getElementById(id);
+// ไอคอนเส้นบางของปุ่ม (ค่าคงที่ของหน้าเอง ไม่ใช่ข้อมูลจากผู้ใช้)
+const COPY_HTML = $('copy').innerHTML;
+const CLIP_ICON = $('pick').querySelector('svg').outerHTML;
 
 // โลโก้ธนาคาร: ถ้าโหลดไฟล์ kbank.jpg ไม่ได้ ให้แสดงป้ายข้อความแทน
 $('bklogo').addEventListener('error', () => { $('bklogo').style.display = 'none'; $('bkbadge').style.display = 'inline-block'; });
@@ -110,7 +115,7 @@ $('copy').addEventListener('click', async () => {
   const b = $('copy');
   b.textContent = ok ? 'คัดลอกแล้ว ✓' : 'คัดลอกไม่ได้ กดค้างที่เลขบัญชีเพื่อคัดลอก';
   b.classList.toggle('done', ok);
-  setTimeout(() => { b.textContent = '📋 คัดลอกเลขบัญชี'; b.classList.remove('done'); }, 2500);
+  setTimeout(() => { b.innerHTML = COPY_HTML; b.classList.remove('done'); }, 2500);
 });
 
 /* ---------- API ---------- */
@@ -226,7 +231,7 @@ $('file').addEventListener('change', async () => {
   try {
     SLIP = await toJpeg(f);
     $('thumb').src = SLIP; $('thumb').style.display = 'block';
-    $('pick').textContent = '📎 เปลี่ยนรูปสลิป';
+    $('pick').innerHTML = CLIP_ICON + ' เปลี่ยนรูปสลิป';
   } catch (e) {
     SLIP = ''; $('thumb').style.display = 'none';
     $('err').textContent = 'อ่านรูปไม่ได้ ลองเลือกรูปสลิปใหม่อีกครั้ง';
@@ -255,10 +260,10 @@ $('send').addEventListener('click', async () => {
       err.textContent = ERR[r.error] || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
       return;
     }
-    $('okbox').textContent = 'ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ 💌 (' + Number(amt).toLocaleString('th-TH') + ' บาท)';
+    $('okbox').textContent = 'ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ (' + Number(amt).toLocaleString('th-TH') + ' บาท)';
     $('okbox').style.display = 'block';
     $('amt').value = ''; SLIP = ''; SLIP_REF = ''; QR_ST = 'not_found'; showQr('', '');
-    $('file').value = ''; $('thumb').style.display = 'none'; $('pick').textContent = '📎 แนบสลิปการโอน';
+    $('file').value = ''; $('thumb').style.display = 'none'; $('pick').innerHTML = CLIP_ICON + ' แนบสลิปการโอน';
     window.scrollTo(0, 0);
     loadHistory();
   } catch (e) {
@@ -288,6 +293,6 @@ async function loadHistory() {
 }
 loadHistory();
 </script>
-<script src="/wedding-liff/nav.js?v=14"></script>
+<script src="/wedding-liff/nav.js?v=16"></script>
 </body>
 </html>

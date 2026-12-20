@@ -4,10 +4,10 @@
 (function () {
   var st = document.createElement('style');
   st.textContent =
-    '#navback{position:fixed;top:10px;left:10px;z-index:9999;height:38px;padding:0 16px 0 12px;display:flex;align-items:center;gap:2px;' +
-    'font:inherit;font-size:15px;font-weight:700;color:#8a6a2e;background:rgba(253,251,247,.93);border:1px solid #eee4d2;border-radius:999px;' +
-    'box-shadow:0 2px 10px rgba(120,90,30,.14);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer;-webkit-tap-highlight-color:transparent}' +
-    '#navback:active{opacity:.7}' +
+    '#navback{position:fixed;top:10px;left:10px;z-index:9999;width:auto;margin:0;height:38px;padding:0 16px 0 12px;display:flex;align-items:center;gap:2px;' +
+    'font:inherit;font-size:15px;font-weight:600;color:#86693a;background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(251,247,240,.9));border:1px solid #e6dcc8;border-radius:999px;' +
+    'box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(90,64,28,.06),0 8px 18px -10px rgba(90,64,28,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '#navback:active{transform:translateY(1px)}' +
     'body{padding-top:56px!important}';
   document.head.appendChild(st);
 

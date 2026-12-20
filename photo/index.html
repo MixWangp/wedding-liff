@@ -4,55 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>อัลบั้มรูป</title>
+<link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
 <style>
-  :root { --ink:#2f2a26; --muted:#8c8173; --accent:#b8924a; --bg:#fdfbf7; --card:#fff; --line:#eee4d2; --up:#c9753d; --up-bg:#fbeadb; --ph:#b8924a; --ph-bg:#f8efdc; --err:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 22px; margin: 8px 0 6px; text-align: center; }
-  .sub { text-align:center; color:var(--muted); font-size:15px; margin:0 0 18px; line-height:1.5; }
+  main { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
+  .sub { text-align:center; font-size:15px; margin:0 0 18px; line-height:1.6; }
   button { font: inherit; cursor: pointer; border: 0; }
-  .big { display:block; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px 18px; margin-bottom:14px; }
-  .big .ic { font-size:38px; line-height:1; }
-  .big .t { font-size:19px; font-weight:800; margin:8px 0 4px; }
-  .big .d { font-size:15px; color:var(--muted); line-height:1.5; }
-  .big.up { border-left:6px solid var(--up); } .big.up .t { color:var(--up); }
-  .big.ph { border-left:6px solid var(--ph); } .big.ph .t { color:var(--ph); }
+  /* ปุ่มใหญ่ 2 ทาง: การ์ดกระดาษ + วงกลมไอคอนนูน */
+  .big { display:grid; grid-template-columns:56px 1fr; column-gap:16px; align-items:center; width:100%; text-align:left; background:var(--paper); border:1px solid var(--line); border-radius:20px; padding:18px 18px; margin-bottom:14px; box-shadow:var(--lift); color:var(--ink); transition:transform .12s ease; }
+  .big:active { transform:translateY(1px); }
+  .big .ic { grid-row:1 / span 2; width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:26px; border:1px solid var(--gold-soft); background:radial-gradient(circle at 30% 25%, #fff, #f3ebdd); box-shadow:inset 0 1px 0 #fff, 0 6px 14px -8px rgba(90,64,28,.4); }
+  .big .t { font-family:var(--serif); font-size:18px; font-weight:600; margin:0 0 2px; }
+  .big .d { font-size:14px; color:var(--muted); line-height:1.5; }
+  .big.up .ic { color:var(--apricot-t); } .big.ph .ic { color:var(--accent); }
   .view { display:none; }
   .back { background:transparent; color:var(--muted); font-size:16px; padding:6px 0 12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 16px; margin-bottom:14px; }
-  .pick { width:100%; padding:14px 0; border-radius:12px; background:var(--up-bg); color:var(--up); font-weight:800; font-size:17px; border:2px dashed var(--up); }
+  .card { padding:18px 16px; margin-bottom:14px; }
+  .pick { width:100%; padding:14px 0; border-radius:12px; background:linear-gradient(180deg,#fff,#fbf7f0); color:var(--accent); font-weight:600; font-size:17px; border:1px solid var(--gold-soft); box-shadow:var(--lift-sm); }
+  .pick:active { transform:translateY(1px); }
   .grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-top:12px; }
-  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; border:1px solid var(--line); box-shadow:0 4px 10px -8px rgba(90,64,28,.5); }
   .hint { color:var(--muted); font-size:14px; line-height:1.6; margin:10px 2px 0; }
-  .send { margin-top:14px; width:100%; padding:14px 0; border-radius:14px; background:var(--up); color:#fff; font-weight:800; font-size:18px; }
-  .send:disabled { opacity:.55; }
-  .bar { height:10px; background:#f3ead9; border-radius:999px; overflow:hidden; margin-top:12px; display:none; }
-  .bar i { display:block; height:100%; width:0; background:var(--up); transition:width .2s; }
+  .send, .open { margin-top:14px; width:100%; padding:14px 0; border-radius:12px; background:var(--btn); color:#fbf8f2; font-weight:600; font-size:18px; box-shadow:var(--btn-shadow); transition:transform .12s ease; }
+  .open { margin-top:0; }
+  .send:active, .open:active { transform:translateY(1px); }
+  .send:disabled, .open:disabled { opacity:.55; }
+  .bar { height:8px; background:#efe7d8; border-radius:999px; overflow:hidden; margin-top:12px; display:none; box-shadow:inset 0 1px 2px rgba(90,64,28,.12); }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#d9c49a,#b89a66); transition:width .2s; }
   .st { margin-top:10px; font-size:15px; line-height:1.6; min-height:22px; }
-  .st.err { color:var(--err); } .st.ok { color:#1d6b32; font-weight:700; }
-  .open { width:100%; padding:14px 0; border-radius:14px; background:var(--ph); color:#fff; font-weight:800; font-size:18px; }
-  .open:disabled { opacity:.55; }
+  .st.err { color:var(--err); } .st.ok { color:var(--ok); font-weight:700; }
 </style>
 <script src="/wedding-liff/config.js?v=14" data-api></script>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="/wedding-liff/gate.js?v=14" data-page="photo"></script>
+<script src="/wedding-liff/gate.js?v=16" data-page="photo"></script>
 </head>
 <body>
 <main id="content" style="visibility:hidden">
 
   <div class="view" id="v-home" style="display:block">
+    <div class="kicker">Gallery</div>
     <h1>อัลบั้มรูป</h1>
+    <div class="orn"><i></i></div>
     <p class="sub">เลือกสิ่งที่ต้องการ</p>
-    <button class="big up" id="go-up"><div class="ic">📤</div><div class="t">อัปโหลดรูปของคุณ</div><div class="d">ส่งรูปที่คุณถ่ายในงานให้เจ้าสาวเจ้าบ่าว</div></button>
-    <button class="big ph" id="go-ph"><div class="ic">📸</div><div class="t">รูปจากช่างภาพ</div><div class="d">ดูและบันทึกรูปทั้งหมดที่ช่างภาพถ่ายในงาน</div></button>
+    <button class="big up" id="go-up"><div class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 14.5v3a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg></div><div class="t">อัปโหลดรูปของคุณ</div><div class="d">ส่งรูปที่คุณถ่ายในงานให้เจ้าสาวเจ้าบ่าว</div></button>
+    <button class="big ph" id="go-ph"><div class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2.5"/><path d="M8.5 7l1.3-2.3h4.4L15.5 7"/><circle cx="12" cy="13.2" r="3.4"/></svg></div><div class="t">รูปจากช่างภาพ</div><div class="d">ดูและบันทึกรูปทั้งหมดที่ช่างภาพถ่ายในงาน</div></button>
   </div>
 
   <div class="view" id="v-up">
+    <div class="kicker">Gallery</div>
     <h1>อัปโหลดรูปของคุณ</h1>
+    <div class="orn"><i></i></div>
     <p class="sub">เลือกได้ครั้งละไม่เกิน <b>5 รูป</b><br><span style="font-size:14px">(รวมทั้งหมดไม่เกิน 30 รูปต่อบัญชีไลน์ อยากส่งเพิ่มก็กดเลือกรอบถัดไปได้)</span></p>
     <div class="card">
-      <button class="pick" id="pick">📷 เลือกรูปจากเครื่อง</button>
+      <button class="pick" id="pick"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4 17l4.8-4.3 3.4 3 3-2.6L20 17"/></svg> เลือกรูปจากเครื่อง</button>
       <input type="file" id="file" accept="image/*" multiple style="display:none">
       <div class="grid" id="grid"></div>
       <div class="bar" id="bar"><i id="barfill"></i></div>
@@ -63,7 +67,9 @@
   </div>
 
   <div class="view" id="v-ph">
+    <div class="kicker">Gallery</div>
     <h1>รูปจากช่างภาพ</h1>
+    <div class="orn"><i></i></div>
     <p class="sub">เปิดดูรูปทั้งหมดได้เลย กดค้างที่รูปเพื่อบันทึกลงเครื่อง</p>
     <div class="card">
       <button class="open" id="open">เปิดอัลบั้มรูปช่างภาพ</button>
@@ -195,14 +201,14 @@ $('send').addEventListener('click', async () => {
   st.className = fail || full ? 'st err' : 'st ok';
   const leftTxt = left !== null && !full ? ' (อัปโหลดได้อีก ' + left + ' รูป)' : '';
   st.textContent = full
-    ? (ok ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ' : '') + 'คุณอัปโหลดครบ 30 รูปแล้ว ขอบคุณมากค่ะ 💌'
+    ? (ok ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ' : '') + 'คุณอัปโหลดครบ 30 รูปแล้ว ขอบคุณมากค่ะ'
     : fail
     ? 'อัปโหลดสำเร็จ ' + ok + ' รูป ไม่สำเร็จ ' + fail + ' รูป' + (busy ? ' เพราะมีคนใช้งานพร้อมกันเยอะ' : '') + ' (เลือกรูปที่ไม่สำเร็จอีกครั้งได้)' + leftTxt
-    : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ 💌' + leftTxt;
+    : 'อัปโหลดสำเร็จ ' + ok + ' รูป ขอบคุณมากค่ะ' + leftTxt;
   FILES = []; $('file').value = ''; $('grid').replaceChildren();
   send.style.display = 'none'; send.disabled = false; $('pick').disabled = false;
 });
 </script>
-<script src="/wedding-liff/nav.js?v=14"></script>
+<script src="/wedding-liff/nav.js?v=16"></script>
 </body>
 </html>

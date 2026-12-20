@@ -17,13 +17,14 @@
       var st = document.createElement('style');
       st.textContent =
         '#wl-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;' +
-        'background:#fdfbf7;color:#8c8173;font:16px -apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif;z-index:9000;text-align:center;padding:24px}' +
-        '#wl-loader i{width:34px;height:34px;border-radius:50%;border:3px solid #eee4d2;border-top-color:#b8924a;animation:wlspin .8s linear infinite}' +
+        'background:radial-gradient(120% 55% at 0% 0%,#fff 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,#fcfaf6,#f6f0e6);color:#75695d;font:16px -apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif;z-index:9000;text-align:center;padding:24px}' +
+        '#wl-loader b{font:italic 500 30px "WL Display","Cormorant Garamond",Georgia,serif;color:#2b2622;letter-spacing:.01em}' +
+        '#wl-loader i{width:30px;height:30px;border-radius:50%;border:2px solid #efe7d8;border-top-color:#b89a66;animation:wlspin .9s linear infinite}' +
         '#wl-loader small{font-size:13px;opacity:.8}@keyframes wlspin{to{transform:rotate(360deg)}}';
       document.head.appendChild(st);
       loader = document.createElement('div');
       loader.id = 'wl-loader';
-      loader.innerHTML = '<i></i><div id="wl-loader-t"></div><small>ครั้งแรกอาจใช้เวลาสักครู่</small>';
+      loader.innerHTML = '<b>Vi &amp; Mix</b><i></i><div id="wl-loader-t"></div><small>ครั้งแรกอาจใช้เวลาสักครู่</small>';
       document.body.appendChild(loader);
     }
     document.getElementById('wl-loader-t').textContent = text || 'กำลังโหลด…';
@@ -73,10 +74,10 @@
       var st = document.createElement('style');
       st.textContent =
         '#wl-seat{max-width:480px;margin:0 auto 4px;padding:0 16px}' +
-        '#wl-seat div{position:relative;background:#fbf3e2;border:1px solid #e8d4a8;border-radius:14px;padding:12px 44px 12px 14px;color:#2f2a26;' +
+        '#wl-seat div{position:relative;background:linear-gradient(165deg,#fff,#faf5ec);border:1px solid #e6dcc8;border-radius:16px;padding:12px 44px 12px 14px;color:#2b2622;box-shadow:inset 0 1px 0 #fff,0 10px 24px -18px rgba(90,64,28,.35);' +
         'font:15px -apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif;line-height:1.5}' +
-        '#wl-seat b{color:#8a6a2e;font-size:18px}#wl-seat small{display:block;color:#8c8173;font-size:13px;margin-top:2px}' +
-        '#wl-seat button{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;background:transparent;color:#8c8173;font-size:20px;margin:0;padding:0}';
+        '#wl-seat b{color:#86693a;font-size:18px}#wl-seat small{display:block;color:#75695d;font-size:13px;margin-top:2px}' +
+        '#wl-seat button{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;background:transparent;color:#75695d;font-size:20px;margin:0;padding:0;box-shadow:none}';
       document.head.appendChild(st);
       var box = document.createElement('section');
       box.id = 'wl-seat';
