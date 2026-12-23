@@ -760,7 +760,8 @@ const C = {
   btnTop: '#3E3630', btnBottom: '#221D1A', btn2Top: '#F7F1E6', btn2Bottom: '#ECE0C9', btn2Text: '#6F5630',
 };
 const IMG = {
-  hero: SITE_BASE + '/flex/welcome-hero.jpg?v=1', // ภาพนิ่ง JPEG 40KB (โหลดเร็ว) เลิกใช้แบบเคลื่อนไหว welcome-hero-anim.png
+  hero: SITE_BASE + '/flex/welcome-hero-lite.png?v=1', // ภาพนิ่งคมชัด PNG 152KB (JPEG ถูก LINE บีบซ้ำจนไม่คม)
+  heroSparkle: SITE_BASE + '/flex/welcome-sparkle.png?v=1', // ชั้นประกายโปร่งใส APNG 37KB วางทับภาพนิ่ง (tools/apng/make_hero_overlay.py)
   ornament: SITE_BASE + '/flex/ornament.png?v=1',
   ornamentAnim: SITE_BASE + '/flex/ornament-anim.png?v=2', // APNG: เพชรวิบ 1 ครั้งทุก ~4 วิ (ใช้เฉพาะการ์ดเมนู)
 };
@@ -899,7 +900,16 @@ function welcomeBubble_() {
       ],
     },
     footer_([btn_('ลงทะเบียน / ดูโต๊ะ', uriAct_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat')), true)]),
-    { type: 'image', url: IMG.hero, size: 'full', aspectRatio: '26:15', aspectMode: 'cover' }
+    {
+      // ภาพนิ่งขึ้นก่อนทันที + ชั้นประกายวิบ (& → เพชร → x) วางทับ ตำแหน่งเป็น % ของภาพ จึงตรงกันทุกขนาดจอ
+      type: 'box',
+      layout: 'vertical',
+      paddingAll: '0px',
+      contents: [
+        { type: 'image', url: IMG.hero, size: 'full', aspectRatio: '26:15', aspectMode: 'cover' },
+        { type: 'image', url: IMG.heroSparkle, position: 'absolute', offsetStart: '38.46%', offsetTop: '23.33%', size: '48.08%', aspectRatio: '25:16', aspectMode: 'fit', animated: true },
+      ],
+    }
   );
 }
 

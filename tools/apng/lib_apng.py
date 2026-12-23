@@ -69,3 +69,18 @@ def encode(frames, out, weight=None, plays=0):
         cur=target
     png+=_chunk(b'IEND',b'')
     open(out,'wb').write(png); return len(png)
+
+def encode_rgba(frames, out, plays=0):
+    """APNG แบบโปร่งใส (RGBA) สำหรับชั้นประกายที่วางทับภาพนิ่ง: frames = [(uint8 HxWx4, delay_ms)]
+    ทุกเฟรมเต็มภาพ แทนที่ของเดิม (blend SOURCE) พื้นที่โปร่งใสบีบอัดได้เล็กมาก"""
+    H,W=frames[0][0].shape[:2]
+    png=b'\x89PNG\r\n\x1a\n'+_chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,6,0,0,0))
+    png+=_chunk(b'acTL',struct.pack('>II',len(frames),plays))
+    seq=0
+    for i,(f,delay) in enumerate(frames):
+        png+=_chunk(b'fcTL',struct.pack('>IIIIIHHBB',seq,W,H,0,0,delay,1000,0,0)); seq+=1
+        data=_idat(f)
+        if i==0: png+=_chunk(b'IDAT',data)
+        else: png+=_chunk(b'fdAT',struct.pack('>I',seq)+data); seq+=1
+    png+=_chunk(b'IEND',b'')
+    open(out,'wb').write(png); return len(png)
