@@ -32,7 +32,11 @@ const C = {
   apricot: '#D4956A', apricotText: '#9E5A34', ivory: '#FBF8F2', ivoryDeep: '#F3EBDD', line: '#EFE7D8', pearl: '#FFFFFF',
   btnTop: '#3E3630', btnBottom: '#221D1A', btn2Top: '#F7F1E6', btn2Bottom: '#ECE0C9', btn2Text: '#6F5630',
 };
-const IMG = { hero: SITE_BASE + '/flex/welcome-hero-anim.png?v=1', ornament: SITE_BASE + '/flex/ornament.png?v=1' };
+const IMG = {
+  hero: SITE_BASE + '/flex/welcome-hero-anim.png?v=1',
+  ornament: SITE_BASE + '/flex/ornament.png?v=1',
+  ornamentAnim: SITE_BASE + '/flex/ornament-anim.png?v=1', // APNG: เพชรวิบ 1 ครั้งทุก ~4 วิ (ใช้เฉพาะการ์ดเมนู)
+};
 
 // ลิงก์นำทาง Google Maps (openExternalBrowser=1 ให้ไลน์เปิดนอกเบราว์เซอร์ของไลน์ → แอปแผนที่ของเครื่อง)
 function mapUrl_(p) {
@@ -60,9 +64,11 @@ function goldTop_() {
   return { type: 'box', layout: 'vertical', height: '3px', background: grad_('90deg', C.goldSoft, C.goldSoft, '#E9D9B4'), contents: [] };
 }
 
-// เส้นคั่นเพชรเล็ก (รูป)
-function ornament_(margin) {
-  return { type: 'image', url: IMG.ornament, size: '150px', aspectRatio: '15:1', aspectMode: 'fit', margin: margin || 'md' };
+// เส้นคั่นเพชรเล็ก (รูป) / anim = แบบเพชรวิบ (APNG) ใช้เฉพาะการ์ดเมนู ไม่ใส่ทุกการ์ดให้ดูไม่เยอะ
+function ornament_(margin, anim) {
+  const o = { type: 'image', url: anim ? IMG.ornamentAnim : IMG.ornament, size: '150px', aspectRatio: '15:1', aspectMode: 'fit', margin: margin || 'md' };
+  if (anim) o.animated = true;
+  return o;
 }
 
 // หัวการ์ด: เส้นทอง + พื้นไล่แสง + เงาจางใต้หัว
@@ -210,7 +216,7 @@ function menuCard_(menu) {
         txt_('เมนูงานเลี้ยง', { size: 'xl', weight: 'bold', color: C.ink, align: 'center', margin: 'sm' }),
         txt_('งานเลี้ยงเริ่ม ' + PARTY_START, { size: 'sm', weight: 'bold', color: C.goldText, align: 'center', margin: 'sm' }),
       ]),
-      { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: items.concat([ornament_('lg')]) }
+      { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: items.concat([ornament_('lg', true)]) }
     ),
   };
 }

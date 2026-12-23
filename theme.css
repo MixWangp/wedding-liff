@@ -82,4 +82,18 @@ input[type=search]:focus, input[type=text]:focus, input[inputmode]:focus { outli
 /* ไอคอนเส้นบาง (SVG) */
 .ico { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
+/* เครื่องหมายสำเร็จ: วงทองวาดตัวเอง → เครื่องหมายถูก → ประกายวิบ (เล่นครั้งเดียวแล้วนิ่ง) ใช้ okMark() ในหน้า */
+.okmark { display: block; width: 46px; height: 46px; margin: 0 auto 8px; overflow: visible; }
+.okmark .r { fill: none; stroke: var(--gold, #B89A66); stroke-width: 1.6; stroke-dasharray: 120; stroke-dashoffset: 120;
+  transform: rotate(-90deg); transform-origin: 23px 23px; animation: okdraw .7s ease-out forwards; }
+.okmark .c { fill: none; stroke: #86693A; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 28; stroke-dashoffset: 28; animation: okdraw .38s .55s ease-out forwards; }
+.okmark .s { fill: #C9A86A; opacity: 0; transform-origin: 39px 7px; animation: okstar .8s .85s ease-out forwards; }
+@keyframes okdraw { to { stroke-dashoffset: 0; } }
+@keyframes okstar { 0% { opacity: 0; transform: scale(.2) rotate(-25deg); } 55% { opacity: 1; transform: scale(1.2) rotate(8deg); } 100% { opacity: .9; transform: scale(1) rotate(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .okmark .r, .okmark .c { animation: none; stroke-dashoffset: 0; }
+  .okmark .s { animation: none; opacity: .9; }
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

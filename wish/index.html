@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>คำอวยพร</title>
 <link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=2">
 <style>
   main { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
   .hero { text-align:center; padding:0 0 4px; }
@@ -117,6 +117,15 @@ async function load() {
 }
 load();
 
+// เครื่องหมายสำเร็จสีทอง (ภาพเคลื่อนไหวอยู่ใน theme.css .okmark) สร้างใหม่ทุกครั้งให้เล่นซ้ำได้
+function okMark() {
+  const t = document.createElement('span');
+  t.innerHTML = '<svg class="okmark" viewBox="0 0 46 46" aria-hidden="true"><circle class="r" cx="23" cy="23" r="19"/>' +
+    '<path class="c" d="M15 23.5l5.6 5.6L31.5 18"/>' +
+    '<path class="s" d="M39 1.5l1.2 4.3 4.3 1.2-4.3 1.2-1.2 4.3-1.2-4.3-4.3-1.2 4.3-1.2z"/></svg>';
+  return t.firstChild;
+}
+
 $('send').addEventListener('click', async () => {
   const text = $('msg').value.trim();
   const err = $('err'); err.textContent = '';
@@ -126,7 +135,7 @@ $('send').addEventListener('click', async () => {
     const r = await api('wish_add', { message: text, show_public: $('pub').checked });
     if (r.ok) {
       $('msg').value = ''; upd();
-      const ok = $('okbox'); ok.style.display = 'block'; ok.textContent = 'ส่งคำอวยพรเรียบร้อย ขอบคุณมากค่ะ';
+      const ok = $('okbox'); ok.style.display = 'block'; ok.replaceChildren(okMark(), document.createTextNode('ส่งคำอวยพรเรียบร้อย ขอบคุณมากค่ะ'));
       setTimeout(() => { ok.style.display = 'none'; }, 4000);
       load(); window.scrollTo(0, 0);
     } else if (r.error === 'not_registered') { WL.go('seat', 'wish'); }

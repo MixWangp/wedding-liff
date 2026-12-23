@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ลงทะเบียน</title>
 <link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=2">
 <style>
   main { max-width: 480px; margin: 0 auto; padding: 14px 16px 40px; }
   .card { padding: 16px; margin-bottom: 12px; }
@@ -439,13 +439,22 @@ function renderRegister() {
 }
 
 // หน้าหลัก: โต๊ะของฉันด้านบน ด้านล่างค้นหาคนอื่นได้
+// เครื่องหมายสำเร็จสีทอง (ภาพเคลื่อนไหวอยู่ใน theme.css .okmark) สร้างใหม่ทุกครั้งให้เล่นซ้ำได้
+function okMark() {
+  const t = document.createElement('span');
+  t.innerHTML = '<svg class="okmark" viewBox="0 0 46 46" aria-hidden="true"><circle class="r" cx="23" cy="23" r="19"/>' +
+    '<path class="c" d="M15 23.5l5.6 5.6L31.5 18"/>' +
+    '<path class="s" d="M39 1.5l1.2 4.3 4.3 1.2-4.3 1.2-1.2 4.3-1.2-4.3-4.3-1.2 4.3-1.2z"/></svg>';
+  return t.firstChild;
+}
+
 function renderHome(me, note) {
   title.textContent = 'โต๊ะของฉัน';
   const mates = me.card_members.map((m) =>
     h('div', { class: 'mate' }, h('span', {}, m.n), h('span', {}, hasTable(m.t) ? 'โต๊ะ ' + m.t : 'ยังไม่จัดโต๊ะ'))
   );
   show(
-    note ? h('p', { class: 'msg', style: 'color:var(--accent);padding:0 0 10px' }, note) : '',
+    note ? h('div', { style: 'text-align:center;padding:4px 0 10px' }, okMark(), h('p', { class: 'msg', style: 'color:var(--accent);padding:0' }, note)) : '',
     h('div', { class: 'card' },
       h('p', { class: 'hello' }, 'สวัสดี ' + me.name),
       h('div', { style: 'text-align:center' }, sideTag(me.side)),

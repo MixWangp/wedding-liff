@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ใส่ซอง</title>
 <link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/wedding-liff/theme.css?v=1">
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=2">
 <style>
   main { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
   .sub { text-align:center; font-size:15px; margin:0 0 18px; line-height:1.6; }
@@ -89,6 +89,14 @@
 </main>
 
 <script>
+// เครื่องหมายสำเร็จสีทอง (ภาพเคลื่อนไหวอยู่ใน theme.css .okmark) สร้างใหม่ทุกครั้งให้เล่นซ้ำได้
+function okMark() {
+  const t = document.createElement('span');
+  t.innerHTML = '<svg class="okmark" viewBox="0 0 46 46" aria-hidden="true"><circle class="r" cx="23" cy="23" r="19"/>' +
+    '<path class="c" d="M15 23.5l5.6 5.6L31.5 18"/>' +
+    '<path class="s" d="M39 1.5l1.2 4.3 4.3 1.2-4.3 1.2-1.2 4.3-1.2-4.3-4.3-1.2 4.3-1.2z"/></svg>';
+  return t.firstChild;
+}
 document.addEventListener("gate-ok", function(){ document.getElementById("content").style.visibility = "visible"; });
 if (window.GATE_ME) document.getElementById("content").style.visibility = "visible";
 
@@ -263,7 +271,7 @@ $('send').addEventListener('click', async () => {
       err.textContent = ERR[r.error] || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
       return;
     }
-    $('okbox').textContent = 'ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ (' + Number(amt).toLocaleString('th-TH') + ' บาท)';
+    $('okbox').replaceChildren(okMark(), document.createTextNode('ได้รับข้อมูลแล้ว ขอบคุณมากค่ะ (' + Number(amt).toLocaleString('th-TH') + ' บาท)'));
     $('okbox').style.display = 'block';
     $('amt').value = ''; SLIP = ''; SLIP_REF = ''; QR_ST = 'not_found'; showQr('', '');
     $('file').value = ''; $('thumb').style.display = 'none'; $('pick').innerHTML = CLIP_ICON + ' แนบสลิปการโอน';

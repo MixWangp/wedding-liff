@@ -1,0 +1,55 @@
+# ตัวเข้ารหัส APNG แบบจานสีร่วม + เฟรมย่อยเฉพาะส่วนที่เปลี่ยน (ไฟล์เล็ก) ใช้ร่วมกันทุกภาพเคลื่อนไหว
+import numpy as np, zlib, struct
+from PIL import Image
+
+def star(img, xx, yy, cx, cy, s, scale=1.0, L0=52, ray=(196,160,98), core=(255,252,240)):
+    if s <= 0: return img
+    dx=(xx-cx)/scale; dy=(yy-cy)/scale
+    L=L0*s; w=1.6
+    rays=np.exp(-(dy/w)**2)*np.exp(-np.abs(dx)/L*3)+np.exp(-(dx/w)**2)*np.exp(-np.abs(dy)/L*3)
+    c=np.exp(-(dx**2+dy**2)/(2*(3.2*s)**2))
+    Ir=np.clip(rays*s,0,1)[...,None]; Ic=np.clip(c*s,0,1)[...,None]
+    img=img+(np.array(ray,np.float32)-img)*Ir*0.95
+    return img+(np.array(core,np.float32)-img)*Ic*0.9
+
+def _chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+def _idat(ind): return zlib.compress(b''.join(b'\x00'+r.tobytes() for r in ind),9)
+
+def encode(frames, out, weight=None, plays=0):
+    """frames = [(uint8 HxWx3, delay_ms)], เฟรมแรก = ภาพนิ่งที่สมบูรณ์ / weight = mask ส่วนที่ควรได้สีละเอียด"""
+    H,W=frames[0][0].shape[:2]
+    parts=[]
+    for f,_ in frames:
+        px=f.reshape(-1,3); parts.append(px[::9])
+        if weight is not None:
+            g=(weight>0.05).reshape(-1)
+            if g.any(): parts.append(np.repeat(px[g][::2],3,axis=0))
+    sample=np.concatenate(parts); side=int(np.ceil(np.sqrt(len(sample))))
+    pad=np.zeros((side*side,3),np.uint8); pad[:len(sample)]=sample
+    q=Image.fromarray(pad.reshape(side,side,3)).quantize(255,method=Image.Quantize.MEDIANCUT)
+    pal=np.array(q.getpalette()[:255*3],np.uint8).reshape(-1,3); palf=pal.astype(np.int32)
+    first=np.asarray(Image.fromarray(frames[0][0]).quantize(palette=q,dither=Image.Dither.FLOYDSTEINBERG),np.uint8)
+    def nearest(p):
+        out=np.empty(len(p),np.uint8)
+        for i in range(0,len(p),4096):
+            d=((p[i:i+4096,None,:].astype(np.int32)-palf[None])**2).sum(-1); out[i:i+4096]=d.argmin(1)
+        return out
+    png=b'\x89PNG\r\n\x1a\n'+_chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,3,0,0,0))
+    png+=_chunk(b'acTL',struct.pack('>II',len(frames),plays))
+    png+=_chunk(b'PLTE',np.vstack([pal,[[0,0,0]]]).astype(np.uint8).tobytes())+_chunk(b'tRNS',bytes([255]*255+[0]))
+    seq=0; cur=first.copy(); base=frames[0][0]
+    for i,(f,delay) in enumerate(frames):
+        if i==0:
+            png+=_chunk(b'fcTL',struct.pack('>IIIIIHHBB',seq,W,H,0,0,delay,1000,0,0)); seq+=1
+            png+=_chunk(b'IDAT',_idat(first)); continue
+        target=first.copy(); ch=np.any(f!=base,axis=-1)
+        if ch.any(): target[ch]=nearest(f[ch])
+        diff=target!=cur
+        ys,xs=np.where(diff) if diff.any() else (np.array([0]),np.array([0]))
+        y0,y1,x0,x1=ys.min(),ys.max()+1,xs.min(),xs.max()+1
+        sub=target[y0:y1,x0:x1].copy(); sub[~diff[y0:y1,x0:x1]]=255
+        png+=_chunk(b'fcTL',struct.pack('>IIIIIHHBB',seq,x1-x0,y1-y0,x0,y0,delay,1000,0,1)); seq+=1
+        png+=_chunk(b'fdAT',struct.pack('>I',seq)+_idat(sub)); seq+=1
+        cur=target
+    png+=_chunk(b'IEND',b'')
+    open(out,'wb').write(png); return len(png)
