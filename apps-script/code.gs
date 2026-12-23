@@ -760,9 +760,9 @@ const C = {
   btnTop: '#3E3630', btnBottom: '#221D1A', btn2Top: '#F7F1E6', btn2Bottom: '#ECE0C9', btn2Text: '#6F5630',
 };
 const IMG = {
-  hero: SITE_BASE + '/flex/welcome-hero-anim.png?v=1',
+  hero: SITE_BASE + '/flex/welcome-hero-anim.png?v=2',
   ornament: SITE_BASE + '/flex/ornament.png?v=1',
-  ornamentAnim: SITE_BASE + '/flex/ornament-anim.png?v=1', // APNG: เพชรวิบ 1 ครั้งทุก ~4 วิ (ใช้เฉพาะการ์ดเมนู)
+  ornamentAnim: SITE_BASE + '/flex/ornament-anim.png?v=2', // APNG: เพชรวิบ 1 ครั้งทุก ~4 วิ (ใช้เฉพาะการ์ดเมนู)
 };
 
 // ลิงก์นำทาง Google Maps (openExternalBrowser=1 ให้ไลน์เปิดนอกเบราว์เซอร์ของไลน์ → แอปแผนที่ของเครื่อง)
@@ -1073,7 +1073,7 @@ const TABLE_IMG_MAX = 30;
 function tableImg_(t) {
   const m = /^T(\d{2})$/.exec(t);
   if (!m || Number(m[1]) < 1 || Number(m[1]) > TABLE_IMG_MAX) return '';
-  return SITE_BASE + '/flex/table/' + t + '.png?v=1';
+  return SITE_BASE + '/flex/table/' + t + '.png?v=2';
 }
 
 function seatFlex_(me) {

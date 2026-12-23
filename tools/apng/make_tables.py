@@ -46,16 +46,21 @@ from lib_apng import star, encode
 
 def frames_for(label):
     b=base_img(label); fr=[(b,2600)]
-    n=16
-    for i in range(1,n+1):
-        a0=-np.pi/2+2*np.pi*i/n                            # เริ่มบนสุด วนตามเข็ม
-        d=np.angle(np.exp(1j*(ANG-a0)))
-        w=(ring*np.exp(-(d/0.42)**2)*0.9)[...,None]
-        fr.append((b+(HL-b)*w,70))
+    from lib_apng import ease, bell
+    n=34                                                   # 34 เฟรม x 40ms ≈ 1.4 วิ ต่อรอบ
     sx=N/2+np.cos(-np.pi/4)*(N/2-1.5*K); sy=N/2+np.sin(-np.pi/4)*(N/2-1.5*K)
-    for s in [0.35,0.75,1.0,0.7,0.35]:
-        fr.append((star(b,xx,yy,sx,sy,s*0.85,scale=K/2.2,L0=52),75))
-    fr.append((b,400))
+    m=16; st0=n-6                                          # ประกายเริ่มก่อนแสงวิ่งจบเล็กน้อย ให้ต่อเนื่อง
+    for i in range(1,st0+m):
+        img=b
+        if i<=n:
+            t=i/n
+            a0=-np.pi/2+2*np.pi*ease(t)                    # เริ่มบนสุด วนตามเข็ม เร่ง-ผ่อน
+            d=np.angle(np.exp(1j*(ANG-a0)))
+            w=(ring*np.exp(-(d/0.5)**2)*0.8*bell(t)**0.6)[...,None]
+            img=img+(HL-img)*w
+        j=i-st0
+        if 0<j<m: img=star(img,xx,yy,sx,sy,0.85*bell(j/m),scale=K/2.2,L0=52)
+        fr.append((img,40))
     return [(np.clip(f+0.5,0,255).astype(np.uint8),d) for f,d in fr], ring
 
 OUT=os.path.join(ROOT,'flex','table'); os.makedirs(OUT,exist_ok=True)

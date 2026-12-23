@@ -1,5 +1,6 @@
 # ใช้: python3 tools/apng/make_hero.py → flex/welcome-hero-anim.png (แสงแชมเปญพาด + ประกายวิบ & / เพชร / x)
 import numpy as np, zlib, struct, sys
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import os, io
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))  # โฟลเดอร์ repo
 from PIL import Image
@@ -13,12 +14,12 @@ gold=np.clip(((R-B)-38)/28,0,1)              # ทอง: แดงมากก�
 yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
 HL=np.array([255,246,222],np.float32)        # แสงแชมเปญ
 
-def shimmer(img,t,width=70):
-    # แถบแสงทแยงวิ่งซ้าย→ขวา เฉพาะส่วนสีทอง
+def shimmer(img,t,width=95,amp=0.62):
+    # แถบแสงทแยงวิ่งซ้าย→ขวา เฉพาะส่วนสีทอง (กว้างขึ้น แรงน้อยลง = นุ่มกว่า)
     pos=-250+t*(W+500)
     d=(xx+0.45*yy)-pos
     band=np.exp(-(d/width)**2)
-    a=(gold*band*0.80)[...,None]
+    a=(gold*band*amp)[...,None]
     return img+(HL-img)*a
 
 def star(img,cx,cy,s):
@@ -43,18 +44,21 @@ def build(kind):
         for s in sp:
             frames.append((star(base,520*S,385*S,s),70))
     elif kind=='AB':
-        # แสงแชมเปญพาดผ่าน → ประกายวิบทีละจุด: บนตัว & → เพชรกลาง → ปลายตัว x
-        n=14
+        # v2 (ลื่นขึ้น): 25 fps / แสงพาดเร่ง-ผ่อน + ความแรงค่อยๆ ขึ้นแล้วจาง / ประกายขึ้นลงเป็นโค้ง ทับกันเล็กน้อยให้ต่อเนื่อง
+        from lib_apng import ease, bell
+        n=36
         for i in range(1,n+1):
-            frames.append((shimmer(base,i/n),80))
-        frames.append((base,180))
+            t=i/n
+            frames.append((shimmer(base,ease(t),amp=0.62*bell(0.08+0.84*t)**0.5),40))
         pts=[(486*S,214*S),(520*S,385*S),(806*S,262*S)]
-        seq=[0.35,0.75,1.0,0.7,0.35]
-        for k,(cx,cy) in enumerate(pts):
-            for s_ in seq:
-                frames.append((star(base,cx,cy,s_*0.9),75))
-            frames.append((base,160))
-        frames.pop()
+        m=16; step=11                      # ประกายละ 16 เฟรม (0.64 วิ) จุดถัดไปเริ่มก่อนจุดเดิมจบ
+        total=step*(len(pts)-1)+m
+        for i in range(1,total+1):
+            img=base
+            for k,(cx,cy) in enumerate(pts):
+                j=i-k*step
+                if 0<j<m: img=star(img,cx,cy,0.88*bell(j/m))
+            frames.append((img,40))
     elif kind=='B':
         pts=[(486*S,214*S),(520*S,385*S),(806*S,262*S)]   # บนตัว & / เพชรกลาง / ปลาย x
         seq=[0.3,0.7,1.0,0.7,0.35]
@@ -124,5 +128,6 @@ def encode(frames,out):
 
 for k in (sys.argv[1:] or ['AB']):
     fr=build(k)
-    n=encode(fr,os.path.join(ROOT,'flex','welcome-hero-anim.png') if k=='AB' else f'hero-{k}.png')
+    from lib_apng import encode as encode_v2   # จานสีร่วม + dither แบบตาราง (ไม่กระพริบ)
+    n=encode_v2(fr,os.path.join(ROOT,'flex','welcome-hero-anim.png') if k=='AB' else f'hero-{k}.png',weight=gold)
     print(k,len(fr),'frames',round(n/1024,1),'KB', 'loop', sum(d for _,d in fr),'ms')
