@@ -32,7 +32,7 @@ const C = {
   apricot: '#D4956A', apricotText: '#9E5A34', ivory: '#FBF8F2', ivoryDeep: '#F3EBDD', line: '#EFE7D8', pearl: '#FFFFFF',
   btnTop: '#3E3630', btnBottom: '#221D1A', btn2Top: '#F7F1E6', btn2Bottom: '#ECE0C9', btn2Text: '#6F5630',
 };
-const IMG = { hero: SITE_BASE + '/flex/welcome-hero.png?v=2', ornament: SITE_BASE + '/flex/ornament.png?v=1' };
+const IMG = { hero: SITE_BASE + '/flex/welcome-hero-anim.png?v=1', ornament: SITE_BASE + '/flex/ornament.png?v=1' };
 
 // ลิงก์นำทาง Google Maps (openExternalBrowser=1 ให้ไลน์เปิดนอกเบราว์เซอร์ของไลน์ → แอปแผนที่ของเครื่อง)
 function mapUrl_(p) {
@@ -166,7 +166,7 @@ function welcomeBubble_() {
       ],
     },
     footer_([btn_('ลงทะเบียน / ดูโต๊ะ', uriAct_('ลงทะเบียน / ดูโต๊ะ', liffUrl_('seat')), true)]),
-    { type: 'image', url: IMG.hero, size: 'full', aspectRatio: '26:15', aspectMode: 'cover' }
+    { type: 'image', url: IMG.hero, size: 'full', aspectRatio: '26:15', aspectMode: 'cover', animated: true } // APNG แสงทองพาด + ประกายวิบ (เฟรมแรก = รูปนิ่งเดิม)
   );
 }
 
