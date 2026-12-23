@@ -89,6 +89,10 @@ input[type=search]:focus, input[type=text]:focus, input[inputmode]:focus { outli
 .okmark .c { fill: none; stroke: #86693A; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 28; stroke-dashoffset: 28; animation: okdraw .38s .55s ease-out forwards; }
 .okmark .s { fill: #C9A86A; opacity: 0; transform-origin: 39px 7px; animation: okstar .8s .85s ease-out forwards; }
+/* .fast = แบบเร็ว (~0.6 วิ) ใช้ตอนลงทะเบียนเสร็จแล้วกำลังพาไปหน้าอื่น */
+.okmark.fast .r { animation-duration: .3s; }
+.okmark.fast .c { animation-duration: .18s; animation-delay: .22s; }
+.okmark.fast .s { animation-duration: .3s; animation-delay: .32s; }
 @keyframes okdraw { to { stroke-dashoffset: 0; } }
 @keyframes okstar { 0% { opacity: 0; transform: scale(.2) rotate(-25deg); } 55% { opacity: 1; transform: scale(1.2) rotate(8deg); } 100% { opacity: .9; transform: scale(1) rotate(0); } }
 @media (prefers-reduced-motion: reduce) {

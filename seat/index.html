@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ลงทะเบียน</title>
 <link rel="preload" href="/wedding-liff/fonts/serif-thai-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/wedding-liff/theme.css?v=2">
+<link rel="stylesheet" href="/wedding-liff/theme.css?v=3">
 <style>
   main { max-width: 480px; margin: 0 auto; padding: 14px 16px 40px; }
   .card { padding: 16px; margin-bottom: 12px; }
@@ -448,6 +448,14 @@ function okMark() {
   return t.firstChild;
 }
 
+// ลงทะเบียนเสร็จแล้วกำลังพาไปหน้าที่แขกเลือก: ค้างหน้าจอ 0.7 วิ ให้เห็นเครื่องหมายสำเร็จ (แบบเร็ว) + โต๊ะ แล้วค่อยไป
+function doneThenGo(text) {
+  const m = okMark();
+  m.classList.add('fast');
+  show(h('div', { style: 'text-align:center;padding:36px 0' }, m, h('p', { class: 'msg', style: 'color:var(--accent);padding:0' }, text)));
+  setTimeout(goNext, 700);
+}
+
 function renderHome(me, note) {
   title.textContent = 'โต๊ะของฉัน';
   const mates = me.card_members.map((m) =>
@@ -514,7 +522,7 @@ async function register(g, typed) {
     markTaken(g.id, true);
     saveCache(LIST, r.me);
     const sent = await askSeatCard();
-    if (NEXT) { if (!sent) leaveSeatNotice(r.me); show(msg('ลงทะเบียนเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
+    if (NEXT) { if (!sent) leaveSeatNotice(r.me); doneThenGo('ลงทะเบียนเรียบร้อย' + (hasTable(r.me.table_no) ? ' · โต๊ะ ' + r.me.table_no : '')); return; }
     renderHome(r.me, 'ลงทะเบียนเรียบร้อย ใช้เมนูด้านล่างเพื่อเปิดหน้าอื่นได้เลย');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
@@ -531,7 +539,7 @@ async function registerNew(typed, dup) {
     LIST.push({ id: r.me.guest_id, n: r.me.name, s: '', t: '', c: r.me.card_no, x: 1 });
     saveCache(LIST, r.me);
     const sent = await askSeatCard();
-    if (NEXT) { if (!sent) leaveSeatNotice(r.me); show(msg('บันทึกชื่อเรียบร้อย กำลังพาไปหน้าที่คุณเลือก…')); setTimeout(goNext, 150); return; }
+    if (NEXT) { if (!sent) leaveSeatNotice(r.me); doneThenGo('บันทึกชื่อเรียบร้อย'); return; }
     renderHome(r.me, 'บันทึกชื่อเรียบร้อย กรุณาติดต่อทีมงานเพื่อตรวจสอบโต๊ะค่ะ');
   } catch (e) {
     if (e.message !== 'auth') { show(msg('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง', true)); setTimeout(renderRegister, 2000); }
