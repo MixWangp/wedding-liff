@@ -331,11 +331,13 @@ export { welcomeFlex_ as welcomeFlex, mapsFlex_ as mapsFlex, giftFlex_ as giftFl
 
 // ปุ่มลอย (Quick Reply) ติดไปกับทุกการ์ดที่ตอบ (ต้องตรงกับ QUICK_REPLY ใน apps-script/code.gs — test/flex-same.mjs ตรวจให้)
 // โต๊ะของฉัน = ข้อความ → Apps Script ตอบบัตรที่นั่ง / เมนูงานเลี้ยง, แผนที่ = postback → Worker ตอบเอง
+// ไอคอนเส้นบางสีทองบนวงกลมงาช้าง (เก้าอี้ / โดมอาหาร / หมุดแผนที่) สร้างด้วย tools/icons/make_qr_icons.py
+const QR_ICON = SITE_BASE + "/flex/qr/";
 export const QUICK_REPLY = {
   items: [
-    { type: "action", action: { type: "message", label: "โต๊ะของฉัน", text: "โต๊ะของฉัน" } },
-    { type: "action", action: { type: "postback", label: "เมนูงานเลี้ยง", data: "action=info&src=qr", displayText: "เมนูงานเลี้ยง" } },
-    { type: "action", action: { type: "postback", label: "แผนที่", data: "action=map&src=qr", displayText: "แผนที่" } },
+    { type: "action", imageUrl: QR_ICON + "table.png?v=1", action: { type: "message", label: "โต๊ะของฉัน", text: "โต๊ะของฉัน" } },
+    { type: "action", imageUrl: QR_ICON + "menu.png?v=1", action: { type: "postback", label: "เมนูงานเลี้ยง", data: "action=info&src=qr", displayText: "เมนูงานเลี้ยง" } },
+    { type: "action", imageUrl: QR_ICON + "map.png?v=1", action: { type: "postback", label: "แผนที่", data: "action=map&src=qr", displayText: "แผนที่" } },
   ],
 };
 

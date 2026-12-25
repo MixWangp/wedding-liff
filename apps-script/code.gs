@@ -727,11 +727,13 @@ function postback_(ev) {
 // ปุ่มลอย (Quick Reply) เหนือแป้นพิมพ์ ติดไปกับทุกข้อความที่ OA ตอบ
 // โต๊ะของฉัน = ส่งข้อความ → Apps Script ตอบบัตรที่นั่ง / เมนูงานเลี้ยง, แผนที่ = postback → Cloudflare Worker ตอบการ์ดทันที
 // (ต้องตรงกับ QUICK_REPLY ใน worker/src/index.ts — test/flex-same.mjs ตรวจให้)
+// ไอคอนเส้นบางสีทองบนวงกลมงาช้าง (เก้าอี้ / โดมอาหาร / หมุดแผนที่) สร้างด้วย tools/icons/make_qr_icons.py
+const QR_ICON = SITE_BASE + '/flex/qr/';
 const QUICK_REPLY = {
   items: [
-    { type: 'action', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } },
-    { type: 'action', action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info&src=qr', displayText: 'เมนูงานเลี้ยง' } },
-    { type: 'action', action: { type: 'postback', label: 'แผนที่', data: 'action=map&src=qr', displayText: 'แผนที่' } },
+    { type: 'action', imageUrl: QR_ICON + 'table.png?v=1', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } },
+    { type: 'action', imageUrl: QR_ICON + 'menu.png?v=1', action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info&src=qr', displayText: 'เมนูงานเลี้ยง' } },
+    { type: 'action', imageUrl: QR_ICON + 'map.png?v=1', action: { type: 'postback', label: 'แผนที่', data: 'action=map&src=qr', displayText: 'แผนที่' } },
   ],
 };
 function withQuickReply_(messages) {
