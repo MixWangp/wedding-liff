@@ -10,6 +10,24 @@ INK = (0.588, 0.467, 0.275)               # #967746 ทองเข้มพอ�
 APR = (0.831, 0.584, 0.416)               # #D4956A แอปริคอต แตะจุดเดียวต่อไอคอน
 LW = 11
 
+def hx(h): return tuple(int(h[i:i+2], 16) / 255 for i in (1, 3, 5))
+# ชุดสีพาสเทลอ่อน แต่ละปุ่มคนละสี (เลือกชุดด้วยอาร์กิวเมนต์: soft = พาสเทลคนละโทน [ใช้อยู่] / warm = โทนอุ่น / gold = สีทองเรียบแบบแรก)
+PALETTES = {
+    'warm': {'table': ('#FBE7DC', '#F2D3C1', '#A9724F', '#E0896A'),   # พีช
+             'menu':  ('#FAF0D7', '#EEDFB8', '#9C7D3E', '#D9A441'),   # ครีมเนย
+             'map':   ('#F7E3E3', '#EBCBCB', '#A2676A', '#D98584')},  # ชมพูกุหลาบ
+    'soft': {'table': ('#F9E5E0', '#EFD0C8', '#A56D62', '#DE8C7C'),   # ชมพูอมส้ม
+             'menu':  ('#E6EFE3', '#D0DECB', '#6A8764', '#C9A24E'),   # เขียวเซจ
+             'map':   ('#E2ECF5', '#CBDBEA', '#5D7E9C', '#DE8C7C')},  # ฟ้าหม่น
+    'gold': {k: ('#F8F2E6', '#E6DCC8', '#967746', '#D4956A') for k in ('table', 'menu', 'map')},
+}
+import sys
+PAL = PALETTES[sys.argv[1] if len(sys.argv) > 1 else 'soft']   # ใช้จริง: soft (ชุด B)
+CUR = {}
+def use(name):
+    global BG, RIM, INK, APR
+    BG, RIM, INK, APR = (hx(h) for h in PAL[name])
+
 def canvas():
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S); c = cairo.Context(surf)
     c.arc(S/2, S/2, S/2 - 3, 0, 2*math.pi); c.set_source_rgb(*BG); c.fill_preserve()
@@ -67,6 +85,7 @@ def pin():
     c.move_to(cx - 34, 206); c.line_to(cx + 34, 206); c.stroke()     # เงาพื้น
     surf.write_to_png(os.path.join(OUT, 'map.png'))
 
-table(); cloche(); pin()
+OUT = os.environ.get('QR_OUT', OUT); os.makedirs(OUT, exist_ok=True)
+use('table'); table(); use('menu'); cloche(); use('map'); pin()
 for n in ('table', 'menu', 'map'):
     print(n, os.path.getsize(os.path.join(OUT, n + '.png')) // 1024, 'KB')

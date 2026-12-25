@@ -731,9 +731,9 @@ function postback_(ev) {
 const QR_ICON = SITE_BASE + '/flex/qr/';
 const QUICK_REPLY = {
   items: [
-    { type: 'action', imageUrl: QR_ICON + 'table.png?v=1', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } },
-    { type: 'action', imageUrl: QR_ICON + 'menu.png?v=1', action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info&src=qr', displayText: 'เมนูงานเลี้ยง' } },
-    { type: 'action', imageUrl: QR_ICON + 'map.png?v=1', action: { type: 'postback', label: 'แผนที่', data: 'action=map&src=qr', displayText: 'แผนที่' } },
+    { type: 'action', imageUrl: QR_ICON + 'table.png?v=2', action: { type: 'message', label: 'โต๊ะของฉัน', text: 'โต๊ะของฉัน' } },
+    { type: 'action', imageUrl: QR_ICON + 'menu.png?v=2', action: { type: 'postback', label: 'เมนูงานเลี้ยง', data: 'action=info&src=qr', displayText: 'เมนูงานเลี้ยง' } },
+    { type: 'action', imageUrl: QR_ICON + 'map.png?v=2', action: { type: 'postback', label: 'แผนที่', data: 'action=map&src=qr', displayText: 'แผนที่' } },
   ],
 };
 function withQuickReply_(messages) {
